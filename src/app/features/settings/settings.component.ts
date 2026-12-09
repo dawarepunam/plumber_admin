@@ -1,0 +1,80 @@
+import { Component, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+
+@Component({
+  selector: 'app-settings',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <div style="padding: 20px; max-width: 1000px; margin: 0 auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 18px 22px; border-radius: 14px; border: 1px solid #e2e8f0; margin-bottom: 18px;">
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <div style="width: 44px; height: 44px; border-radius: 12px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 22px;">⚙️</div>
+          <div>
+            <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: #0f172a;">System & Company Settings</h2>
+            <p style="margin: 2px 0 0; font-size: 13px; color: #64748b;">Configure company profile, GSTIN, dispatch hub rules, and pricing.</p>
+          </div>
+        </div>
+        <button (click)="save()" style="padding: 10px 18px; border-radius: 8px; border: none; background: #0284c7; color: #fff; font-weight: 700; cursor: pointer;">💾 Save Settings</button>
+      </div>
+
+      @if (savedMsg()) {
+        <div style="background: #dcfce7; color: #15803d; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 16px;">
+          ✅ {{ savedMsg() }}
+        </div>
+      }
+
+      <div class="kpi-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;">
+        <!-- Company Profile -->
+        <div style="background: #fff; padding: 20px; border-radius: 14px; border: 1px solid #e2e8f0;">
+          <h3 style="margin: 0 0 14px; font-size: 16px; color: #0f172a;">🏢 Company Profile</h3>
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Company Name</label>
+          <input [(ngModel)]="form.companyName" style="width: 100%; padding: 9px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Support Helpline</label>
+          <input [(ngModel)]="form.helpline" style="width: 100%; padding: 9px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">GSTIN Number</label>
+          <input [(ngModel)]="form.gstin" style="width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        </div>
+
+        <!-- Tax, Pricing & Dispatch -->
+        <div style="background: #fff; padding: 20px; border-radius: 14px; border: 1px solid #e2e8f0;">
+          <h3 style="margin: 0 0 14px; font-size: 16px; color: #0f172a;">⚡ Tax, Pricing & Dispatch Rules</h3>
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">GST Rate (%)</label>
+          <input [(ngModel)]="form.gstRate" type="number" style="width: 100%; padding: 9px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Emergency Surcharge (₹)</label>
+          <input [(ngModel)]="form.emergencySurcharge" type="number" style="width: 100%; padding: 9px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+          <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Return-to-Hub Radius (km)</label>
+          <input [(ngModel)]="form.hubRadiusKm" type="number" step="0.5" style="width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        </div>
+      </div>
+    </div>
+  `,
+})
+export class SettingsComponent {
+  savedMsg = signal('');
+  form = this.load();
+
+  load() {
+    try {
+      const raw = localStorage.getItem('aquapro_system_settings');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {
+      companyName: 'AquaPro Plumbing Services',
+      helpline: '+91 1800-123-4567',
+      gstin: '27AABCA1234D1Z5',
+      gstRate: 18,
+      emergencySurcharge: 99,
+      hubRadiusKm: 2.0,
+    };
+  }
+
+  save() {
+    try {
+      localStorage.setItem('aquapro_system_settings', JSON.stringify(this.form));
+    } catch {}
+    this.savedMsg.set('System & Company Settings saved successfully!');
+    setTimeout(() => this.savedMsg.set(''), 3000);
+  }
+}

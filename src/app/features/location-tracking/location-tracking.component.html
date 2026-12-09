@@ -1,0 +1,51 @@
+<div class="page-container">
+  <div class="header">
+    <h2>Technician Fleet Live Tracking</h2>
+    <p class="subtitle">Permission-based real-time GPS locations and active job coordinates</p>
+  </div>
+
+  <div class="map-layout">
+    <!-- Sidebar Roster with Timestamps -->
+    <div class="roster-panel">
+      <h3>Active Technicians ({{ plumbers().length }})</h3>
+      <div class="roster-list">
+        @for (p of plumbers(); track p.id) {
+          <div class="plumber-card" [class.selected]="selectedPlumber()?.id === p.id" (click)="selectedPlumber.set(p)">
+            <img [src]="p.avatarUrl || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=150'" alt="Avatar" class="avatar" />
+            <div class="info">
+              <div class="name-status">
+                <strong>{{ p.fullName }}</strong>
+                <span class="status-dot" [class]="p.availability.toLowerCase()"></span>
+              </div>
+              <div class="coords">GPS: {{ p.currentLatitude }}, {{ p.currentLongitude }}</div>
+              <div class="timestamp">Signal: {{ p.locationUpdatedAt | date:'mediumTime' }}</div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Interactive Map Render Panel -->
+    <div class="map-view-panel">
+      <div class="map-canvas">
+        <div class="map-overlay-info">
+          <span>🎯 Selected: <strong>{{ selectedPlumber()?.fullName || 'All Fleet' }}</strong></span>
+          <span>📡 Precision: High-Accuracy GPS</span>
+        </div>
+
+        <!-- Visual Fleet Markers -->
+        <div class="fleet-markers">
+          @for (p of plumbers(); track p.id) {
+            <div class="map-pin" [class.active-pin]="selectedPlumber()?.id === p.id">
+              <span class="pin-icon">🔧</span>
+              <div class="pin-popup">
+                <strong>{{ p.fullName }}</strong>
+                <span>{{ p.availability }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

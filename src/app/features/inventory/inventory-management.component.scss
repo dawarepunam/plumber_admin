@@ -1,0 +1,13 @@
+.page-container { display: flex; flex-direction: column; gap: 1.5rem; }
+.page-header { display: flex; justify-content: space-between; align-items: center; }
+.page-header h2 { margin: 0; font-size: 1.5rem; color: #0f172a; }
+.subtitle { margin: 0.25rem 0 0; color: #64748b; font-size: 0.875rem; }
+.btn.btn-primary { background: linear-gradient(135deg, #0284c7 0%, #1e40af 100%); color: white; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
+.table-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+.inventory-table { width: 100%; border-collapse: collapse; }
+.inventory-table th, .inventory-table td { padding: 0.875rem 1rem; text-align: left; border-bottom: 1px solid #f1f5f9; font-size: 0.8125rem; }
+.inventory-table th { background: #f8fafc; color: #64748b; }
+.badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700; background: #e2e8f0; color: #334155; }
+.badge.danger { background: #fee2e2; color: #b91c1c; }
+.text-green { color: #16a34a; font-weight: 700; }
+.btn-sm { padding: 0.25rem 0.5rem; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 4px; font-weight: 600; cursor: pointer; }

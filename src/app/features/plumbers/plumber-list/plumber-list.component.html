@@ -1,0 +1,450 @@
+<div class="plumber-management-container">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="toast-banner">
+      <span>✓ {{ toastMessage() }}</span>
+      <button (click)="toastMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Header -->
+  <div class="page-header-strip">
+    <div class="header-titles">
+      <h2>Plumber Management</h2>
+      <p class="subtitle">Manage field plumbers, daily attendance, assigned work, and real-time fleet activity</p>
+    </div>
+    <div class="header-actions">
+      <a routerLink="/location-tracking" class="btn btn-outline">
+        📍 Live Fleet Map
+      </a>
+      <div class="mobile-badge-tag">📲 Plumber App Registrations</div>
+    </div>
+  </div>
+
+  <!-- Today's Overview (Six Clickable Live Summary Indicators) -->
+  <div class="overview-indicators-strip">
+    <div class="indicator-cell" style="cursor:pointer;" [style.background]="availabilityFilter() === 'ALL' && jobStatusFilter() === 'ALL' ? '#f8fafc' : 'transparent'" (click)="clearFilters()">
+      <span class="indicator-label">Today's Plumbers</span>
+      <strong class="indicator-val text-dark">{{ todayOverview().todayPlumbers }}</strong>
+      <small>On Duty / Fleet</small>
+    </div>
+    <div class="indicator-divider"></div>
+    <div class="indicator-cell" style="cursor:pointer;" [style.background]="availabilityFilter() === 'AVAILABLE' ? '#f0fdf4' : 'transparent'" (click)="availabilityFilter.set('AVAILABLE'); jobStatusFilter.set('ALL')">
+      <span class="indicator-label">Available</span>
+      <strong class="indicator-val text-green">{{ todayOverview().available }}</strong>
+      <small>Ready for Dispatch</small>
+    </div>
+    <div class="indicator-divider"></div>
+    <div class="indicator-cell" style="cursor:pointer;" [style.background]="availabilityFilter() === 'ON_JOB' ? '#eff6ff' : 'transparent'" (click)="availabilityFilter.set('ON_JOB'); jobStatusFilter.set('ALL')">
+      <span class="indicator-label">On Job</span>
+      <strong class="indicator-val text-blue">{{ todayOverview().onJob }}</strong>
+      <small>Active On-Site</small>
+    </div>
+    <div class="indicator-divider"></div>
+    <div class="indicator-cell" style="cursor:pointer;" [style.background]="availabilityFilter() === 'OFFLINE' ? '#f1f5f9' : 'transparent'" (click)="availabilityFilter.set('OFFLINE'); jobStatusFilter.set('ALL')">
+      <span class="indicator-label">Offline</span>
+      <strong class="indicator-val text-gray">{{ todayOverview().offline }}</strong>
+      <small>Shift Ended / Off</small>
+    </div>
+    <div class="indicator-divider"></div>
+    <div class="indicator-cell" style="cursor:pointer;" routerLink="/jobs">
+      <span class="indicator-label">Jobs Completed</span>
+      <strong class="indicator-val text-green">{{ todayOverview().jobsCompletedToday }}</strong>
+      <small>View Completed →</small>
+    </div>
+    <div class="indicator-divider"></div>
+    <div class="indicator-cell" style="cursor:pointer;" [style.background]="jobStatusFilter() === 'ON_JOB' ? '#fff7ed' : 'transparent'" (click)="availabilityFilter.set('ALL'); jobStatusFilter.set('ON_JOB')">
+      <span class="indicator-label">Active / Pending Jobs</span>
+      <strong class="indicator-val text-orange">{{ todayOverview().pendingJobs }}</strong>
+      <small>Filter Active →</small>
+    </div>
+  </div>
+
+  <!-- Search and Filters Bar -->
+  <div class="filters-toolbar">
+    <div class="search-input-box">
+      <span class="search-icon">🔍</span>
+      <input
+        type="text"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        placeholder="Search plumber name, ID, or phone number..."
+      />
+      @if (searchQuery()) {
+        <button class="clear-btn" (click)="searchQuery.set('')">✕</button>
+      }
+    </div>
+
+    <div class="filters-group">
+      <!-- Date Filter -->
+      <div class="select-item">
+        <label>Date:</label>
+        <input type="date" [ngModel]="dateFilter()" (ngModelChange)="dateFilter.set($event)" />
+      </div>
+
+      <!-- Availability Filter -->
+      <div class="select-item">
+        <label>Availability:</label>
+        <select [ngModel]="availabilityFilter()" (ngModelChange)="availabilityFilter.set($event)">
+          <option value="ALL">All Statuses</option>
+          <option value="AVAILABLE">Available</option>
+          <option value="ON_JOB">On Active Job</option>
+          <option value="OFFLINE">Offline</option>
+        </select>
+      </div>
+
+      <!-- Attendance Status -->
+      <div class="select-item">
+        <label>Attendance:</label>
+        <select [ngModel]="attendanceFilter()" (ngModelChange)="attendanceFilter.set($event)">
+          <option value="ALL">All Attendance</option>
+          <option value="CHECKED_IN">Physical Checked-In</option>
+          <option value="APP_ONLY">App Only</option>
+        </select>
+      </div>
+
+      <!-- Job Status -->
+      <div class="select-item">
+        <label>Job Status:</label>
+        <select [ngModel]="jobStatusFilter()" (ngModelChange)="jobStatusFilter.set($event)">
+          <option value="ALL">All Jobs</option>
+          <option value="ON_JOB">Has Active Job</option>
+          <option value="AVAILABLE">No Job Assigned</option>
+        </select>
+      </div>
+
+      <button class="btn-clear" (click)="clearFilters()">Clear Filters</button>
+    </div>
+  </div>
+
+  <!-- SECTION 1: TODAY'S PLUMBERS TABLE -->
+  <div class="content-table-card">
+    <div class="table-card-header">
+      <div class="header-left-title">
+        <h3>👷 Today's Plumbers Roster</h3>
+        <span class="badge badge-subtle">{{ getFilteredTodayPlumbers().length }} Technicians</span>
+      </div>
+      <div class="office-location-indicator">
+        <span class="dot"></span> Reference Hub: <strong>{{ officeLocation.name }}</strong>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="enterprise-table">
+        <thead>
+          <tr>
+            <th class="col-avatar">Profile</th>
+            <th>Name & ID</th>
+            <th>Phone</th>
+            <th>Login Time</th>
+            <th>Physical Check-in</th>
+            <th>Last Active</th>
+            <th>Current Location & Distance</th>
+            <th>Availability</th>
+            <th>Current Job</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of getFilteredTodayPlumbers(); track p.id) {
+            <tr class="table-row" (click)="viewProfile(p.id)">
+              <td class="col-avatar" (click)="$event.stopPropagation()">
+                <img
+                  [src]="p.avatarUrl"
+                  alt="Avatar"
+                  class="plumber-avatar"
+                />
+              </td>
+              <td>
+                <div class="name-cell">
+                  <strong>{{ p.name }}</strong>
+                  <code class="id-badge">{{ p.plumberId }}</code>
+                </div>
+              </td>
+              <td>
+                <span class="phone-text">📞 {{ p.phone }}</span>
+              </td>
+              <td>
+                <span class="time-text">{{ p.loginTime }}</span>
+              </td>
+              <td>
+                <span class="checkin-tag">{{ p.physicalCheckInTime }}</span>
+              </td>
+              <td>
+                <small class="text-muted">{{ p.lastActive }}</small>
+              </td>
+              <td>
+                <div class="location-cell">
+                  <span>📍 {{ p.currentLocation }}</span>
+                  <small class="distance-badge">{{ p.distanceFromOffice }}</small>
+                </div>
+              </td>
+              <td>
+                <span
+                  class="badge-status"
+                  [class.available]="p.availability === 'AVAILABLE'"
+                  [class.on-job]="p.availability === 'ON_JOB'"
+                  [class.offline]="p.availability === 'OFFLINE'"
+                  [style.background]="p.availability === 'AVAILABLE' ? '#DCFCE7' : p.availability === 'ON_JOB' ? '#FEF3C7' : '#F1F5F9'"
+                  [style.color]="p.availability === 'AVAILABLE' ? '#15803D' : p.availability === 'ON_JOB' ? '#B45309' : '#64748B'"
+                  [style.border]="p.availability === 'AVAILABLE' ? '1px solid #86EFAC' : p.availability === 'ON_JOB' ? '1px solid #FCD34D' : '1px solid #CBD5E1'"
+                >
+                  ● {{ p.availability === 'ON_JOB' ? 'ON JOB' : p.availability }}
+                </span>
+              </td>
+              <td>
+                @if (p.currentJob) {
+                  <div class="job-chip">
+                    <strong>{{ p.currentJob.id }}</strong>
+                    <small>{{ p.currentJob.service }}</small>
+                  </div>
+                } @else if (p.lastCompletedJob) {
+                  <div class="job-chip" style="background:#f0fdf4; border-color:#86efac;">
+                    <strong style="color:#166534;">✅ Done: {{ p.lastCompletedJob.id }}</strong>
+                    <small style="color:#15803d;">Ready for Next Job</small>
+                  </div>
+                } @else {
+                  <span class="no-job-text">None (Idle)</span>
+                }
+              </td>
+              <td class="text-right" (click)="$event.stopPropagation()">
+                <div class="action-btn-group">
+                  <button class="btn-sm btn-profile" (click)="viewProfile(p.id)" title="View Detailed Plumber Profile">
+                    View Profile →
+                  </button>
+                  <button
+                    class="btn-sm btn-assign"
+                    [disabled]="!!p.currentJob || p.availability === 'ON_JOB'"
+                    [style.opacity]="(!!p.currentJob || p.availability === 'ON_JOB') ? '0.45' : '1'"
+                    [style.cursor]="(!!p.currentJob || p.availability === 'ON_JOB') ? 'not-allowed' : 'pointer'"
+                    [style.background]="(!!p.currentJob || p.availability === 'ON_JOB') ? '#94A3B8' : ''"
+                    (click)="openAssignModal(p, $event)"
+                    [title]="(!!p.currentJob || p.availability === 'ON_JOB') ? 'Already on an active job' : 'Assign Work Order'"
+                  >
+                    {{ (!!p.currentJob || p.availability === 'ON_JOB') ? '✓ Assigned' : '+ Assign Job' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+
+          @if (!getFilteredTodayPlumbers().length) {
+            <tr>
+              <td colspan="10" class="empty-row">
+                No technicians match the selected filters.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SECTION 2: PREVIOUS PLUMBERS (Separate Section Below Today's Plumbers) -->
+  <div class="content-table-card previous-section">
+    <div class="table-card-header">
+      <div class="header-left-title">
+        <h3>📜 Previous Plumbers History & Shift Records</h3>
+        <span class="subtext">Historical shift logs, past attendance, and daily work allocation</span>
+      </div>
+
+      <!-- Date Filter for Previous Plumbers -->
+      <div class="previous-filter-box">
+        <label>Shift Date:</label>
+        <select [ngModel]="previousDateFilter()" (ngModelChange)="previousDateFilter.set($event)">
+          <option value="yesterday">Yesterday (Nov 24, 2026)</option>
+          <option value="2days">Nov 23, 2026</option>
+          <option value="3days">Nov 22, 2026</option>
+          <option value="last_week">Last 7 Days Summary</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="enterprise-table">
+        <thead>
+          <tr>
+            <th>Plumber Name</th>
+            <th>Plumber ID</th>
+            <th>Login Time</th>
+            <th>Attendance Time</th>
+            <th class="text-center">Jobs Assigned</th>
+            <th class="text-center">Jobs Completed</th>
+            <th>Last Active</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (prev of previousPlumbers(); track prev.plumberId) {
+            <tr>
+              <td>
+                <strong>{{ prev.name }}</strong>
+              </td>
+              <td>
+                <code class="id-badge">{{ prev.plumberId }}</code>
+              </td>
+              <td>
+                <span class="time-text">{{ prev.loginTime }}</span>
+              </td>
+              <td>
+                <span class="checkin-tag">{{ prev.attendanceTime }}</span>
+              </td>
+              <td class="text-center">
+                <span class="metric-pill">{{ prev.jobsAssigned }}</span>
+              </td>
+              <td class="text-center">
+                <span class="metric-pill text-green">{{ prev.jobsCompleted }}</span>
+              </td>
+              <td>
+                <small class="text-muted">{{ prev.lastActive }}</small>
+              </td>
+              <td class="text-right">
+                <button class="btn-sm btn-outline-sm" (click)="viewProfile('plm-1')">
+                  View History →
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL: LIVE ASSIGN JOB + CUSTOMER CONTEXT + INVENTORY STOCK DEDUCTION -->
+  @if (showAssignModal()) {
+    <div class="modal-backdrop" (click)="closeAssignModal()">
+      <div class="modal-dialog" style="max-width: 580px;" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>👷 Assign Customer Job & Inventory</h3>
+          <button class="close-btn" (click)="closeAssignModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc">
+            Assigning to <strong>{{ selectedPlumberForAssign()?.name }}</strong> ({{ selectedPlumberForAssign()?.plumberId }}) • Area: {{ selectedPlumberForAssign()?.currentLocation }}
+          </p>
+
+          <div class="form-group">
+            <label>Select Customer Work Order *</label>
+            <select [ngModel]="selectedJobId()" (ngModelChange)="onJobSelectChange($event)">
+              <option value="">-- Choose Active Customer Job --</option>
+              @for (j of liveJobs(); track j.id) {
+                <option [value]="j.id">
+                  {{ j.jobNumber }} — {{ j.booking?.customer?.fullName || 'Customer' }} | {{ j.booking?.service?.name || 'Service' }} ({{ j.status }})
+                </option>
+              }
+            </select>
+          </div>
+
+          @if (getSelectedJobObj(); as job) {
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px; margin-bottom:12px; font-size:12px;">
+              <div><strong>👤 Customer:</strong> {{ job.booking?.customer?.fullName }} (📞 {{ job.booking?.customer?.phone }})</div>
+              <div style="margin-top:3px;"><strong>🔧 Service:</strong> {{ job.booking?.service?.name || 'Plumbing Service' }}</div>
+              <div style="margin-top:3px;"><strong>📍 Location / Address:</strong> {{ getJobAddress(job) }}</div>
+              @if (job.booking?.enquiry?.description) {
+                <div style="margin-top:3px; color:#334155;"><strong>📝 Problem:</strong> {{ job.booking.enquiry.description }}</div>
+              }
+            </div>
+          }
+
+          <div class="form-group">
+            <label>Agreed Plumber Payout (₹) — Fixed Rate for This Job</label>
+            <input type="number" min="1" [(ngModel)]="assignAgreedPayout" placeholder="e.g. 500" />
+          </div>
+
+          <div class="form-group">
+            <label>Work Instructions for Plumber</label>
+            <textarea [(ngModel)]="assignInstructions" rows="2" placeholder="Enter work details or special instructions..."></textarea>
+          </div>
+
+          <div class="form-group" style="border-top:1px solid #e2e8f0; padding-top:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label style="margin:0;">Issue Inventory Materials (Auto-Deducts from Central Stock)</label>
+              <button type="button" style="border:none; background:#eff6ff; color:#1d4ed8; font-size:11px; font-weight:800; padding:4px 8px; border-radius:6px; cursor:pointer;" (click)="showNewMatForm.set(!showNewMatForm())">
+                {{ showNewMatForm() ? '✕ Close' : '+ Create New Material' }}
+              </button>
+            </div>
+
+            @if (showNewMatForm()) {
+              <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px; margin-bottom:10px;">
+                <div style="font-size:11px; font-weight:800; color:#0369a1; margin-bottom:6px;">Add New Part / Material to Inventory</div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <input type="text" [(ngModel)]="newMatName" placeholder="e.g. Branded Brass Tap (Chrome)" style="flex:2; min-width:160px;" />
+                  <input type="text" [(ngModel)]="newMatUnit" placeholder="Unit (pcs/sets)" style="width:85px;" />
+                  <input type="number" min="1" [(ngModel)]="newMatStock" placeholder="Stock" style="width:70px;" />
+                  <button type="button" class="btn btn-primary" [disabled]="creatingMat()" (click)="createNewInventoryMaterial()">
+                    {{ creatingMat() ? 'Adding...' : 'Save & Add' }}
+                  </button>
+                </div>
+              </div>
+            }
+
+            <div style="display:flex; gap:8px; margin-bottom:8px;">
+              <select [(ngModel)]="assignMatId" style="flex:2;">
+                <option value="">-- Select Part / Material --</option>
+                @for (m of inventoryMaterials(); track m.id) {
+                  <option [value]="m.id" [disabled]="m.physicalStock <= 0">
+                    {{ m.name }} (Available: {{ m.physicalStock }} {{ m.unit }})
+                  </option>
+                }
+              </select>
+              <input type="number" min="1" [(ngModel)]="assignMatQty" style="width:80px;" />
+              <button type="button" class="btn btn-outline" (click)="addAssignMaterial()">+ Add</button>
+            </div>
+            @if (assignMaterialsList.length > 0) {
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                @for (item of assignMaterialsList; track item.materialId; let idx = $index) {
+                  <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:12px;">
+                    <span>📦 <strong>{{ item.name }}</strong> × {{ item.quantity }} {{ item.unit }}</span>
+                    <button type="button" style="border:none; background:none; color:#dc2626; font-weight:bold; cursor:pointer;" (click)="removeAssignMaterial(idx)">Remove</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          @if (assignError()) {
+            <div style="color:#dc2626; font-size:12px; font-weight:700; margin-top:6px;">
+              ⚠️ {{ assignError() }}
+            </div>
+          }
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" (click)="closeAssignModal()">Cancel</button>
+          <button class="btn btn-primary" [disabled]="!selectedJobId() || assigning()" (click)="confirmAssign()">
+            {{ assigning() ? 'Assigning & Updating Stock...' : 'Confirm Assign & Deduct Stock ✓' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- MODAL: REGISTER NEW PLUMBER (UI Preview) -->
+  @if (showRegisterModal()) {
+    <div class="modal-backdrop" (click)="closeRegisterModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Register New Plumber</h3>
+          <button class="close-btn" (click)="closeRegisterModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Full Name *</label>
+            <input type="text" [(ngModel)]="newPlumberForm.fullName" placeholder="e.g. Mahesh Patil" />
+          </div>
+          <div class="form-group">
+            <label>Mobile Number *</label>
+            <input type="text" [(ngModel)]="newPlumberForm.phone" placeholder="+91 98220 12345" />
+          </div>
+          <div class="form-group">
+            <label>Primary Service Area</label>
+            <input type="text" [(ngModel)]="newPlumberForm.serviceArea" placeholder="Viman Nagar, Pune" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" (click)="closeRegisterModal()">Cancel</button>
+          <button class="btn btn-primary" (click)="confirmRegister()">Submit Registration</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

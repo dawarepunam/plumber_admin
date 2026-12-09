@@ -1,0 +1,52 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h2>Material Inventory & Stock Ledger</h2>
+      <p class="subtitle">Physical Stock = Opening + Receipts + Returns - Issues | Available = Physical - Reserved</p>
+    </div>
+    <button class="btn btn-primary">+ Add New Material Item</button>
+  </div>
+
+  <div class="table-card">
+    <table class="inventory-table">
+      <thead>
+        <tr>
+          <th>Item Code</th>
+          <th>Material Description</th>
+          <th>Category</th>
+          <th>Purchase / Sell</th>
+          <th>Physical Stock</th>
+          <th>Reserved</th>
+          <th>Available Stock</th>
+          <th>Min Alert</th>
+          <th>Bin Location</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of materials(); track m.id) {
+          <tr>
+            <td><code>{{ m.itemCode }}</code></td>
+            <td><strong>{{ m.name }}</strong></td>
+            <td>{{ m.category }}</td>
+            <td>&#36;{{ m.purchasePrice }} / &#36;{{ m.sellingPrice }}</td>
+            <td>
+              <span class="badge" [class.danger]="(m.physicalStock ?? 0) <= (m.minStockAlert ?? 0)">
+                {{ m.physicalStock }} {{ m.unit }}
+              </span>
+            </td>
+            <td>{{ m.reservedStock }} {{ m.unit }}</td>
+            <td>
+              <strong class="text-green">{{ m.availableStock }} {{ m.unit }}</strong>
+            </td>
+            <td>{{ m.minStockAlert }} {{ m.unit }}</td>
+            <td>{{ m.locationBin || 'General Rack' }}</td>
+            <td>
+              <button class="btn-sm">Adjust Stock</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

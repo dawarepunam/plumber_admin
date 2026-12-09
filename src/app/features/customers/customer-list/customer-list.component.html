@@ -1,0 +1,372 @@
+<div class="directory-container">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="toast-banner">
+      <span>✓ {{ toastMessage() }}</span>
+      <button (click)="toastMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Header -->
+  <div class="directory-header">
+    <div class="header-titles">
+      <h2>Customer Directory</h2>
+      <p class="subtitle">Search, manage customer records, view profiles, and track service history</p>
+    </div>
+
+    <!-- Summary (Only Three Compact Statistics, not large cards) -->
+    <div class="compact-summary-strip">
+      <div class="summary-pill">
+        <span class="pill-label">Total Customers</span>
+        <strong class="pill-value">{{ summaryStats().totalCustomers }}</strong>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-pill">
+        <span class="pill-label">Active Customers</span>
+        <strong class="pill-value text-green">{{ summaryStats().activeCustomers }}</strong>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-pill">
+        <span class="pill-label">New Today</span>
+        <strong class="pill-value text-blue">+{{ summaryStats().newCustomersToday }}</strong>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn btn-outline" (click)="exportCustomers()">📥 Export Customers</button>
+      <div class="mobile-badge-tag">📲 Self-Registered via App</div>
+    </div>
+  </div>
+
+  <!-- Search & Filters Bar (Clean CRM Inline Filter Toolbar) -->
+  <div class="filter-toolbar">
+    <div class="search-input-box">
+      <span class="search-icon">🔍</span>
+      <input
+        type="text"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        (keyup.enter)="onFilterChange()"
+        placeholder="Search by customer name, ID, mobile, or email..."
+      />
+      @if (searchQuery()) {
+        <button class="clear-btn" (click)="searchQuery.set(''); onFilterChange()">✕</button>
+      }
+    </div>
+
+    <div class="filter-controls">
+      <!-- Status Filter -->
+      <div class="select-group">
+        <label>Status:</label>
+        <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event); onFilterChange()">
+          <option value="ALL">All Statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+          <option value="VIP">VIP Clients</option>
+          <option value="BLACKLISTED">Blacklisted</option>
+        </select>
+      </div>
+
+      <!-- City Filter -->
+      <div class="select-group">
+        <label>City / Area:</label>
+        <select [ngModel]="selectedCity()" (ngModelChange)="selectedCity.set($event); onFilterChange()">
+          <option value="ALL">All Locations</option>
+          <option value="Pune">Pune</option>
+          <option value="Kothrud">Kothrud</option>
+          <option value="Baner">Baner</option>
+          <option value="Wakad">Wakad</option>
+          <option value="Viman Nagar">Viman Nagar</option>
+          <option value="Hadapsar">Hadapsar</option>
+        </select>
+      </div>
+
+      <!-- Registration Date Filter -->
+      <div class="select-group">
+        <label>Registered:</label>
+        <select [ngModel]="selectedDateFilter()" (ngModelChange)="selectedDateFilter.set($event); onFilterChange()">
+          <option value="ALL">All Time</option>
+          <option value="today">Today</option>
+          <option value="this_week">This Week</option>
+          <option value="this_month">This Month</option>
+        </select>
+      </div>
+
+      <button class="btn-clear-filters" (click)="clearFilters()">Reset</button>
+    </div>
+  </div>
+
+  <!-- Full-Width Customer Data Table -->
+  <div class="table-container">
+    @if (isLoading()) {
+      <div class="table-loading-state">
+        <div class="spinner"></div>
+        <span>Loading customer directory...</span>
+      </div>
+    } @else {
+      <table class="crm-table">
+        <thead>
+          <tr>
+            <th class="col-photo">Photo</th>
+            <th class="sortable" (click)="toggleSort('fullName')">
+              Customer Name & ID
+              @if (sortBy() === 'fullName') {
+                <span>{{ sortOrder() === 'asc' ? '▲' : '▼' }}</span>
+              }
+            </th>
+            <th>Phone & Email</th>
+            <th>City & Area</th>
+            <th class="sortable text-center" (click)="toggleSort('createdAt')">
+              Total Bookings
+            </th>
+            <th class="sortable" (click)="toggleSort('createdAt')">
+              Customer Since
+              @if (sortBy() === 'createdAt') {
+                <span>{{ sortOrder() === 'asc' ? '▲' : '▼' }}</span>
+              }
+            </th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of customers(); track c.id) {
+            <tr class="table-row" (click)="viewProfile(c)">
+              <td class="col-photo" (click)="$event.stopPropagation()">
+                <img
+                  [src]="c.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150'"
+                  alt="Customer Avatar"
+                  class="table-avatar"
+                />
+              </td>
+
+              <td>
+                <div class="name-cell">
+                  <strong>{{ c.fullName }}</strong>
+                  <code class="id-badge">{{ c.customerId }}</code>
+                </div>
+              </td>
+
+              <td>
+                <div class="contact-cell">
+                  <span>📞 {{ c.phone }}</span>
+                  <small class="email-text">{{ c.email }}</small>
+                </div>
+              </td>
+
+              <td>
+                <div class="location-cell">
+                  <span>{{ c.city }}</span>
+                  <small>{{ c.area }}</small>
+                </div>
+              </td>
+
+              <td class="text-center">
+                <span class="booking-count-badge">
+                  {{ c._count?.bookings || 0 }}
+                </span>
+              </td>
+
+              <td>
+                <span class="date-text">{{ c.createdAt | date:'mediumDate' }}</span>
+              </td>
+
+              <td>
+                @if (c.isBlacklisted) {
+                  <span class="badge badge-blacklisted">Blacklisted</span>
+                } @else if (c.status === 'ACTIVE') {
+                  <span class="badge badge-active">Active</span>
+                } @else {
+                  <span class="badge badge-inactive">Inactive</span>
+                }
+              </td>
+
+              <td class="text-right" (click)="$event.stopPropagation()">
+                <div class="action-buttons-cell">
+                  <button class="btn-action-view" (click)="viewProfile(c)" title="View Complete Customer Record">
+                    View Profile →
+                  </button>
+                  <button class="btn-icon" (click)="openEditModal(c, $event)" title="Edit Customer Details">
+                    ✏️
+                  </button>
+                  <button
+                    class="btn-icon"
+                    (click)="toggleStatus(c, $event)"
+                    [title]="c.status === 'ACTIVE' ? 'Deactivate Customer' : 'Activate Customer'"
+                  >
+                    {{ c.status === 'ACTIVE' ? '⏸️' : '▶️' }}
+                  </button>
+                  <button class="btn-icon" (click)="openPreview(c, $event)" title="Quick Preview Drawer">
+                    👁️
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+
+          @if (!customers().length) {
+            <tr>
+              <td colspan="8" class="empty-table-cell">
+                <div class="empty-state">
+                  <span class="empty-icon">👥</span>
+                  <h4>No customers found</h4>
+                  <p>Try adjusting your search query, status, or location filters.</p>
+                  <button class="btn btn-outline" (click)="clearFilters()">Clear All Filters</button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <!-- Table Footer & Pagination -->
+      <div class="table-pagination-bar">
+        <div class="pagination-info">
+          <span>Showing {{ customers().length }} of {{ total() }} records</span>
+          <div class="page-size-selector">
+            <label>Rows per page:</label>
+            <select [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)">
+              <option [value]="10">10</option>
+              <option [value]="25">25</option>
+              <option [value]="50">50</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pagination-buttons">
+          <button class="page-nav-btn" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
+            ‹ Previous
+          </button>
+          <span class="page-indicator">Page {{ page() }} of {{ totalPages() }}</span>
+          <button class="page-nav-btn" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">
+            Next ›
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- QUICK PREVIEW DRAWER (Slide over side drawer) -->
+  @if (previewCustomer()) {
+    <div class="drawer-backdrop" (click)="closePreview()">
+      <div class="drawer-panel" (click)="$event.stopPropagation()">
+        <div class="drawer-header">
+          <h3>Quick Customer Preview</h3>
+          <button class="close-drawer-btn" (click)="closePreview()">✕</button>
+        </div>
+
+        <div class="drawer-body">
+          <div class="drawer-profile-top">
+            <img
+              [src]="previewCustomer()?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'"
+              alt="Avatar"
+              class="drawer-avatar"
+            />
+            <div>
+              <h4>{{ previewCustomer()?.fullName }}</h4>
+              <code>{{ previewCustomer()?.customerId }}</code>
+            </div>
+          </div>
+
+          <div class="drawer-info-list">
+            <div class="info-row">
+              <span class="label">Phone:</span>
+              <strong>{{ previewCustomer()?.phone }}</strong>
+            </div>
+            <div class="info-row">
+              <span class="label">Email:</span>
+              <span>{{ previewCustomer()?.email }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">City / Area:</span>
+              <span>{{ previewCustomer()?.city }}, {{ previewCustomer()?.area }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">Status:</span>
+              <span class="badge badge-active">{{ previewCustomer()?.status }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">Total Bookings:</span>
+              <strong>{{ previewCustomer()?._count?.bookings || 0 }} Completed</strong>
+            </div>
+          </div>
+
+          <div class="drawer-actions">
+            <button class="btn btn-primary" (click)="viewProfile(previewCustomer()!)">
+              Open Full Customer Profile →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ADD / EDIT CUSTOMER MODAL -->
+  @if (showModal()) {
+    <div class="modal-backdrop" (click)="closeModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>{{ isEditMode() ? 'Edit Customer Information' : 'Add New Customer' }}</h3>
+          <button class="close-btn" (click)="closeModal()">✕</button>
+        </div>
+
+        <form (ngSubmit)="saveCustomer()">
+          <div class="modal-body">
+            <div class="form-group">
+              <label>Full Customer Name *</label>
+              <input type="text" [(ngModel)]="customerForm.fullName" name="fullName" required placeholder="e.g. Priya Sharma" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Mobile Number *</label>
+                <input type="text" [(ngModel)]="customerForm.phone" name="phone" required placeholder="+91 98765 43210" />
+              </div>
+              <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" [(ngModel)]="customerForm.email" name="email" placeholder="customer@example.com" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>City</label>
+                <input type="text" [(ngModel)]="customerForm.city" name="city" placeholder="Pune" />
+              </div>
+              <div class="form-group">
+                <label>Area / Locality</label>
+                <input type="text" [(ngModel)]="customerForm.area" name="area" placeholder="Kothrud" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Address Line</label>
+              <input type="text" [(ngModel)]="customerForm.addressLine" name="addressLine" placeholder="Flat / Building, Street" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>PIN Code</label>
+                <input type="text" [(ngModel)]="customerForm.pinCode" name="pinCode" placeholder="411038" />
+              </div>
+              <div class="form-group">
+                <label>Status</label>
+                <select [(ngModel)]="customerForm.status" name="status">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="closeModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              {{ isEditMode() ? 'Save Changes' : 'Create Customer' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

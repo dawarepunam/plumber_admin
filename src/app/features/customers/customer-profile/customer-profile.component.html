@@ -1,0 +1,494 @@
+<div class="profile-page">
+  <!-- Toast Feedback -->
+  @if (toastMessage()) {
+    <div class="toast-banner">
+      <span>✓ {{ toastMessage() }}</span>
+      <button (click)="toastMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Top Breadcrumb -->
+  <div class="top-breadcrumb">
+    <a routerLink="/customers" class="back-link">← Back to Customer Directory</a>
+    <span class="breadcrumb-separator">/</span>
+    <span class="current-crumb">{{ customer()?.fullName || 'Customer Profile' }}</span>
+  </div>
+
+  @if (isLoading()) {
+    <div class="profile-loading">
+      <div class="spinner"></div>
+      <span>Loading customer profile records...</span>
+    </div>
+  } @else if (customer()) {
+    <!-- 1. CUSTOMER PROFILE HEADER -->
+    <div class="profile-header-card">
+      <div class="header-main-left">
+        @if (customer()?.avatarUrl) {
+          <img [src]="customer()?.avatarUrl" alt="Customer Photograph" class="profile-avatar" />
+        } @else {
+          <div class="profile-avatar" [style.background]="getAvatarColor(customer()?.fullName)" style="display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:22px;">
+            {{ getInitials(customer()?.fullName) }}
+          </div>
+        }
+        <div class="profile-details-stack">
+          <div class="name-status-row">
+            <h2>{{ customer()?.fullName }}</h2>
+            <code class="id-tag">{{ customer()?.customerId }}</code>
+            @if (customer()?.isBlacklisted) {
+              <span class="badge badge-blacklisted">Blacklisted</span>
+            } @else {
+              <span class="badge badge-active">{{ customer()?.status || 'Active' }}</span>
+            }
+          </div>
+          <div class="header-contact-meta">
+            <span>📞 {{ customer()?.phone }}</span>
+            <span>📧 {{ customer()?.email }}</span>
+            <span>📍 {{ customer()?.city }}, {{ customer()?.area }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Action Buttons (Customer Profile is read-only for Admin) -->
+      <div class="header-quick-actions">
+        <button class="btn btn-call" (click)="callCustomer(customer()?.phone)">📞 Call</button>
+        <button class="btn btn-wa" (click)="whatsappCustomer(customer()?.phone, customer()?.fullName)">💬 WhatsApp</button>
+        <button class="btn btn-outline" (click)="createEnquiry()">📩 Enquiry</button>
+        <button class="btn btn-primary" (click)="createBooking()">+ Create Booking</button>
+        <button class="btn btn-flag" (click)="toggleBlacklist()" [title]="customer()?.isBlacklisted ? 'Unblock' : 'Blacklist'">
+          {{ customer()?.isBlacklisted ? '🛡️' : '⛔' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. COMPACT CUSTOMER STATISTICS (Clickable Cards to Sort & Filter) -->
+    <div class="compact-stats-strip">
+      <div class="stat-cell" style="cursor:pointer;" [style.background]="activeCardFilter() === 'BOOKINGS' ? '#eff6ff' : 'transparent'" (click)="setCardFilter('BOOKINGS')">
+        <span class="stat-label">Total Bookings</span>
+        <strong class="stat-number">{{ customer()?.stats?.totalBookings || 0 }}</strong>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-cell" style="cursor:pointer;" [style.background]="activeCardFilter() === 'COMPLETED' ? '#f0fdf4' : 'transparent'" (click)="setCardFilter('COMPLETED')">
+        <span class="stat-label">Completed Jobs</span>
+        <strong class="stat-number text-green">{{ customer()?.stats?.completedJobs || 0 }}</strong>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-cell" style="cursor:pointer;" [style.background]="activeCardFilter() === 'ACTIVE' ? '#eff6ff' : 'transparent'" (click)="setCardFilter('ACTIVE')">
+        <span class="stat-label">Active Jobs</span>
+        <strong class="stat-number text-blue">{{ customer()?.stats?.activeJobs || 0 }}</strong>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-cell" style="cursor:pointer;" [style.background]="activeCardFilter() === 'PAYMENTS' ? '#fff7ed' : 'transparent'" (click)="setCardFilter('PAYMENTS')">
+        <span class="stat-label">Outstanding Amount</span>
+        <strong class="stat-number text-orange">₹{{ customer()?.stats?.outstandingAmount || 0 | number:'1.0-0' }}</strong>
+      </div>
+    </div>
+
+    <!-- TWO-COLUMN LAYOUT: Personal & Address Information (Read-Only) -->
+    <div class="profile-two-column-row">
+      <!-- 3. PERSONAL INFORMATION -->
+      <div class="info-section-card">
+        <div class="section-card-header">
+          <h3>👤 Personal Information</h3>
+          <span style="font-size:11px; color:#64748b; font-weight:700;">🔒 Customer Managed</span>
+        </div>
+        <div class="two-column-details-grid">
+          <div class="detail-item">
+            <span class="item-label">Full Name:</span>
+            <span class="item-value">{{ customer()?.fullName }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Mobile Number:</span>
+            <span class="item-value">{{ customer()?.phone }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Email Address:</span>
+            <span class="item-value">{{ customer()?.email }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Alternate Phone:</span>
+            <span class="item-value">{{ customer()?.alternatePhone || 'None Provided' }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Customer Type:</span>
+            <span class="item-value">Residential Homeowner</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Customer Since:</span>
+            <span class="item-value">{{ customer()?.createdAt | date:'mediumDate' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. ADDRESS INFORMATION -->
+      <div class="info-section-card">
+        <div class="section-card-header">
+          <h3>📍 Address Information</h3>
+          <span style="font-size:11px; color:#64748b; font-weight:700;">🔒 Customer Managed</span>
+        </div>
+        <div class="two-column-details-grid">
+          <div class="detail-item full-span">
+            <span class="item-label">Primary Address:</span>
+            <span class="item-value">
+              {{ customer()?.addresses?.[0]?.addressLine || 'Flat 402, Royal Palms' }}
+            </span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">City:</span>
+            <span class="item-value">{{ customer()?.city }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Area / Locality:</span>
+            <span class="item-value">{{ customer()?.area }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Postal PIN Code:</span>
+            <span class="item-value">{{ customer()?.addresses?.[0]?.pinCode || '411038' }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="item-label">Landmark:</span>
+            <span class="item-value">{{ customer()?.addresses?.[0]?.landmark || 'Opposite Central Park' }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. RECENT BOOKINGS -->
+    <div class="content-table-card">
+      <div class="section-card-header">
+        <div class="header-title-wrap">
+          <h3>📅 Recent Bookings</h3>
+          <span class="badge badge-count">{{ customer()?.bookings?.length || 0 }}</span>
+        </div>
+        <a routerLink="/bookings" class="view-all-link">View All Bookings →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compact-data-table">
+          <thead>
+            <tr>
+              <th>Booking ID</th>
+              <th>Service</th>
+              <th>Booking Date & Slot</th>
+              <th>Assigned Plumber</th>
+              <th>Status</th>
+              <th class="text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of customer()?.bookings; track b.id) {
+              <tr>
+                <td><code>{{ b.bookingNumber }}</code></td>
+                <td><strong>{{ b.service?.name || 'General Plumbing' }}</strong></td>
+                <td>{{ b.scheduledDate | date:'mediumDate' }} • <small>{{ b.scheduledSlot }}</small></td>
+                <td>{{ b.job?.plumber?.fullName || 'Not Yet Assigned' }}</td>
+                <td>
+                  <span class="status-pill" [class]="b.status?.toLowerCase()">{{ b.status }}</span>
+                </td>
+                <td class="text-right"><strong>₹{{ b.estimatedCost }}</strong></td>
+              </tr>
+            }
+
+            @if (!customer()?.bookings?.length) {
+              <tr>
+                <td colspan="6" class="empty-cell">No booking records found for this customer.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 6. RECENT ENQUIRIES -->
+    <div class="content-table-card">
+      <div class="section-card-header">
+        <div class="header-title-wrap">
+          <h3>📩 Recent Customer Enquiries</h3>
+          <span class="badge badge-count">{{ customer()?.enquiries?.length || 0 }}</span>
+        </div>
+        <a routerLink="/enquiries" class="view-all-link">View All Enquiries →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compact-data-table">
+          <thead>
+            <tr>
+              <th>Enquiry ID</th>
+              <th>Requested Service</th>
+              <th>Date & Time</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Assigned Staff</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of customer()?.enquiries; track e.id) {
+              <tr>
+                <td><code>{{ e.enquiryNumber }}</code></td>
+                <td>{{ e.service?.name || e.serviceName || e.description }}</td>
+                <td>{{ e.createdAt | date:'short' }}</td>
+                <td>
+                  <span class="priority-badge" [class]="e.priority?.toLowerCase()">{{ e.priority }}</span>
+                </td>
+                <td><span class="status-pill">{{ e.status }}</span></td>
+                <td>Central Dispatch</td>
+              </tr>
+            }
+
+            @if (!customer()?.enquiries?.length) {
+              <tr>
+                <td colspan="6" class="empty-cell">No enquiries recorded.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 7. JOBS & SERVICE HISTORY -->
+    <div class="content-table-card">
+      <div class="section-card-header">
+        <div class="header-title-wrap">
+          <h3>⚡ Work Orders & Service Execution History</h3>
+          @if (activeCardFilter() !== 'ALL') {
+            <span class="badge badge-count" style="cursor:pointer;" (click)="activeCardFilter.set('ALL')">
+              Filter: {{ activeCardFilter() }} ✕
+            </span>
+          }
+        </div>
+        <a routerLink="/jobs" class="view-all-link">View All Work Orders →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compact-data-table">
+          <thead>
+            <tr>
+              <th>Job ID</th>
+              <th>Service</th>
+              <th>Assigned Plumber</th>
+              <th>Job Date</th>
+              <th>Job Status</th>
+              <th>Completion Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of customer()?.bookings; track b.id) {
+              @if (b.job && (activeCardFilter() !== 'COMPLETED' || b.job.status === 'COMPLETED' || b.job.status === 'INSPECTED') && (activeCardFilter() !== 'ACTIVE' || (b.job.status !== 'COMPLETED' && b.job.status !== 'INSPECTED' && b.job.status !== 'CANCELLED'))) {
+                <tr>
+                  <td><code>{{ b.job.jobNumber }}</code></td>
+                  <td>{{ b.service?.name || 'Plumbing Service' }}</td>
+                  <td>{{ b.job.plumber?.fullName || 'Technician' }}</td>
+                  <td>{{ b.job.scheduledDate | date:'mediumDate' }}</td>
+                  <td><span class="status-pill success">{{ b.job.status }}</span></td>
+                  <td><small>{{ b.job.completionNotes || 'Inspected & Passed' }}</small></td>
+                </tr>
+              }
+            }
+
+            @if (!customer()?.bookings?.length) {
+              <tr>
+                <td colspan="6" class="empty-cell">No job work orders completed yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 8. PAYMENTS & INVOICES -->
+    <div class="content-table-card">
+      <div class="section-card-header">
+        <div class="header-title-wrap">
+          <h3>💳 Payments & Invoices (Verified Transactions Only)</h3>
+        </div>
+        <a routerLink="/payments" class="view-all-link">View Payments Ledger →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compact-data-table">
+          <thead>
+            <tr>
+              <th>Transaction / Receipt ID</th>
+              <th>Amount</th>
+              <th>Payment Date</th>
+              <th>Payment Method</th>
+              <th>Payment Status</th>
+              <th>Invoice Number</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of customer()?.payments; track p.id) {
+              <tr>
+                <td><code>{{ p.paymentNumber }}</code></td>
+                <td><strong>₹{{ p.amount }}</strong></td>
+                <td>{{ p.paymentDate | date:'mediumDate' }}</td>
+                <td>{{ p.method }}</td>
+                <td>
+                  <span class="status-pill" [class.success]="p.status === 'PAID'">{{ p.status }}</span>
+                </td>
+                <td><code>INV-{{ p.paymentNumber?.slice(-4) || '1045' }}</code></td>
+                <td class="text-right">
+                  <button class="btn-download" (click)="downloadInvoice(p.paymentNumber)">PDF</button>
+                </td>
+              </tr>
+            }
+
+            @if (!customer()?.payments?.length) {
+              <tr>
+                <td colspan="7" class="empty-cell">No transaction records found.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 9. COMPLAINTS & FEEDBACK -->
+    <div class="content-table-card">
+      <div class="section-card-header">
+        <div class="header-title-wrap">
+          <h3>⚠️ Complaints & Feedback Resolution</h3>
+        </div>
+        <a routerLink="/complaints" class="view-all-link">View Support Tickets →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compact-data-table">
+          <thead>
+            <tr>
+              <th>Complaint ID</th>
+              <th>Issue / Subject</th>
+              <th>Filed Date</th>
+              <th>Assigned Staff</th>
+              <th>Resolution Status</th>
+              <th>Customer Rating & Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of customer()?.complaints; track c.id) {
+              <tr>
+                <td><code>{{ c.complaintNumber }}</code></td>
+                <td><strong>{{ c.subject }}</strong></td>
+                <td>{{ c.createdAt | date:'mediumDate' }}</td>
+                <td>{{ c.plumber?.fullName || 'Supervisor On Duty' }}</td>
+                <td><span class="status-pill">{{ c.status }}</span></td>
+                <td>⭐ 5.0 - Issue resolved promptly</td>
+              </tr>
+            }
+
+            @if (!customer()?.complaints?.length) {
+              <tr>
+                <td colspan="6" class="empty-cell">No customer complaints on file. Excellent customer relationship!</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TWO-COLUMN ROW: Activity History Timeline & Internal Notes -->
+    <div class="profile-two-column-row">
+      <!-- 10. ACTIVITY HISTORY (Chronological Timeline) -->
+      <div class="info-section-card">
+        <div class="section-card-header">
+          <h3>🕒 Chronological Activity Timeline</h3>
+        </div>
+
+        <div class="timeline-container">
+          @for (act of customer()?.activities; track $index) {
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title-row">
+                  <strong>{{ act.title }}</strong>
+                  <small>{{ act.date | date:'short' }}</small>
+                </div>
+                <p>{{ act.description }}</p>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- 11. INTERNAL NOTES (Staff / Admin Eyes Only) -->
+      <div class="info-section-card">
+        <div class="section-card-header">
+          <h3>🔒 Internal CRM Notes (Admin Eyes Only)</h3>
+          <span class="badge badge-confidential">CONFIDENTIAL</span>
+        </div>
+
+        <div class="notes-body">
+          <p class="notes-helper">
+            These internal notes are strictly visible to administrative staff and will never be exposed to the customer.
+          </p>
+          <textarea
+            [(ngModel)]="internalNotes"
+            rows="6"
+            class="notes-textarea"
+            placeholder="Add follow-up notes, customer preferences, billing remarks, or VIP instructions..."
+          ></textarea>
+
+          <div class="notes-footer">
+            <span class="last-edited">Last updated by: Super Admin</span>
+            <button class="btn btn-primary" (click)="saveNotes()" [disabled]="isSavingNotes()">
+              {{ isSavingNotes() ? 'Saving...' : 'Save Internal Notes' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- EDIT CUSTOMER MODAL -->
+  @if (showEditModal()) {
+    <div class="modal-backdrop" (click)="closeEditModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Edit Customer Information</h3>
+          <button class="close-btn" (click)="closeEditModal()">✕</button>
+        </div>
+
+        <form (ngSubmit)="saveCustomerEdit()">
+          <div class="modal-body">
+            <div class="form-group">
+              <label>Full Customer Name</label>
+              <input type="text" [(ngModel)]="editForm.fullName" name="fullName" required />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Mobile Number</label>
+                <input type="text" [(ngModel)]="editForm.phone" name="phone" required />
+              </div>
+              <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" [(ngModel)]="editForm.email" name="email" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>City</label>
+                <input type="text" [(ngModel)]="editForm.city" name="city" />
+              </div>
+              <div class="form-group">
+                <label>Area / Locality</label>
+                <input type="text" [(ngModel)]="editForm.area" name="area" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Alternate Mobile</label>
+              <input type="text" [(ngModel)]="editForm.alternatePhone" name="alternatePhone" />
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="closeEditModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

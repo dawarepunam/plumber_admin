@@ -1,0 +1,303 @@
+<div class="app-layout" [class.sidebar-collapsed]="isSidebarCollapsed()">
+  <!-- Mobile Backdrop -->
+  @if (isMobileSidebarOpen()) {
+    <div class="mobile-backdrop" (click)="toggleMobileSidebar()"></div>
+  }
+
+  <!-- Sidebar -->
+  <aside class="sidebar" [class.mobile-open]="isMobileSidebarOpen()">
+    <div class="sidebar-brand">
+      <div class="brand-logo">💧</div>
+      @if (!isSidebarCollapsed()) {
+        <div class="brand-text">
+          <h2>AquaPro</h2>
+          <span>Admin Hub</span>
+        </div>
+      }
+    </div>
+
+    <nav class="sidebar-nav">
+      @for (sec of sidebarSections; track sec.title) {
+        <div class="sidebar-section-header">
+          @if (!isSidebarCollapsed()) {
+            <span>{{ sec.title }}</span>
+          }
+        </div>
+        <ul>
+          @for (item of sec.items; track item.label) {
+            <li>
+              <a
+                [routerLink]="item.route"
+                routerLinkActive="active"
+                [title]="item.label"
+                (click)="isMobileSidebarOpen.set(false)"
+              >
+                <span class="nav-icon">{{ item.icon }}</span>
+                @if (!isSidebarCollapsed()) {
+                  <span class="nav-label">{{ item.label }}</span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="collapse-btn" (click)="toggleSidebar()">
+        <span>{{ isSidebarCollapsed() ? '→' : '←' }}</span>
+        @if (!isSidebarCollapsed()) {
+          <span>Collapse Menu</span>
+        }
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content Wrapper -->
+  <div class="main-wrapper">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <button class="mobile-toggle" (click)="toggleMobileSidebar()">☰</button>
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="onSearchChange($event)"
+            placeholder="Search customer, plumber, booking, job, invoice... (Ctrl + K)"
+          />
+          @if (searchQuery()) {
+            <button class="clear-search-btn" (click)="clearSearch()">✕</button>
+          }
+
+          <!-- Global Search Dropdown Results -->
+          @if (showSearchDropdown() && searchResults()) {
+            <div class="search-dropdown-menu">
+              <div class="search-dropdown-header">
+                <span>Search Results for "{{ searchQuery() }}"</span>
+                <button (click)="showSearchDropdown.set(false)">Close</button>
+              </div>
+
+              <!-- Customers -->
+              @if (searchResults().customers?.length) {
+                <div class="search-group">
+                  <div class="group-title">👥 Customers</div>
+                  @for (c of searchResults().customers; track c.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/customers/' + c.id)">
+                      <div class="item-main">
+                        <strong>{{ c.fullName }}</strong>
+                        <small>{{ c.customerId }} • {{ c.phone }}</small>
+                      </div>
+                      <span class="item-badge">{{ c.city }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Plumbers -->
+              @if (searchResults().plumbers?.length) {
+                <div class="search-group">
+                  <div class="group-title">🔧 Plumbers</div>
+                  @for (p of searchResults().plumbers; track p.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/plumbers/' + p.id)">
+                      <div class="item-main">
+                        <strong>{{ p.fullName }}</strong>
+                        <small>{{ p.plumberId }} • {{ p.phone }}</small>
+                      </div>
+                      <span class="item-badge" [class.success]="p.verificationStatus === 'VERIFIED'">{{ p.verificationStatus }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Enquiries -->
+              @if (searchResults().enquiries?.length) {
+                <div class="search-group">
+                  <div class="group-title">📩 Enquiries</div>
+                  @for (e of searchResults().enquiries; track e.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/enquiries')">
+                      <div class="item-main">
+                        <strong>{{ e.enquiryNumber }} - {{ e.customer?.fullName }}</strong>
+                        <small>{{ e.description }}</small>
+                      </div>
+                      <span class="item-badge">{{ e.priority }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Bookings -->
+              @if (searchResults().bookings?.length) {
+                <div class="search-group">
+                  <div class="group-title">📅 Bookings</div>
+                  @for (b of searchResults().bookings; track b.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/bookings')">
+                      <div class="item-main">
+                        <strong>{{ b.bookingNumber }}</strong>
+                        <small>Customer: {{ b.customer?.fullName }}</small>
+                      </div>
+                      <span class="item-badge">{{ b.status }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Jobs -->
+              @if (searchResults().jobs?.length) {
+                <div class="search-group">
+                  <div class="group-title">⚡ Work Orders / Jobs</div>
+                  @for (j of searchResults().jobs; track j.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/jobs')">
+                      <div class="item-main">
+                        <strong>{{ j.jobNumber }}</strong>
+                        <small>Technician: {{ j.plumber?.fullName || 'Unassigned' }}</small>
+                      </div>
+                      <span class="item-badge">{{ j.status }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Invoices -->
+              @if (searchResults().invoices?.length) {
+                <div class="search-group">
+                  <div class="group-title">🧾 Invoices</div>
+                  @for (inv of searchResults().invoices; track inv.id) {
+                    <div class="search-item" (click)="navigateFromSearch('/invoices')">
+                      <div class="item-main">
+                        <strong>{{ inv.invoiceNumber }}</strong>
+                        <small>{{ inv.customer?.fullName }}</small>
+                      </div>
+                      <span class="item-badge success">{{ inv.status }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (!searchResults().customers?.length && !searchResults().plumbers?.length && !searchResults().enquiries?.length && !searchResults().bookings?.length && !searchResults().jobs?.length && !searchResults().invoices?.length) {
+                <div class="no-results-msg">
+                  <span>No matching records found for "{{ searchQuery() }}"</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="status-indicator">
+          <span class="status-dot"></span> System Online
+        </div>
+        <div class="db-indicator">
+          <span class="db-icon">🗄️</span> DB Connected
+        </div>
+
+        <!-- Notification Bell & Dropdown -->
+        <div class="notification-wrapper">
+          <button class="header-icon-btn" (click)="toggleNotifications()" title="Notifications & System Alerts">
+            🔔 @if (unreadNotificationCount() > 0) {
+              <span class="badge">{{ unreadNotificationCount() }}</span>
+            }
+          </button>
+
+          @if (showNotificationDropdown()) {
+            <div class="notification-dropdown">
+              <div class="notif-header">
+                <div>
+                  <strong>Notifications</strong>
+                  <span class="unread-tag">{{ unreadNotificationCount() }} unread</span>
+                </div>
+                <button class="mark-all-btn" (click)="markAllAsRead()">Mark All Read</button>
+              </div>
+
+              <div class="notif-body">
+                @for (item of notifications(); track item.id) {
+                  <div class="notif-item" [class.unread]="!item.isRead" (click)="markAsRead(item)">
+                    <div class="notif-icon-circle">
+                      @if (item.type === 'ALERT') { ⚠️ }
+                      @else if (item.type === 'SUCCESS') { ✓ }
+                      @else { 🔔 }
+                    </div>
+                    <div class="notif-content">
+                      <div class="notif-title-row">
+                        <span class="notif-title">{{ item.title }}</span>
+                        <small class="notif-time">{{ item.time || 'Today' }}</small>
+                      </div>
+                      <p class="notif-desc">{{ item.message || item.title }}</p>
+                    </div>
+                  </div>
+                }
+
+                @if (!notifications().length) {
+                  <div class="empty-notif">
+                    <span>No unread notifications</span>
+                  </div>
+                }
+              </div>
+
+              <div class="notif-footer">
+                <a routerLink="/notifications" (click)="showNotificationDropdown.set(false)">View All Notifications →</a>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div style="position: relative;">
+          <button class="btn-create" (click)="showCreateMenu.set(!showCreateMenu())">
+            <span class="plus-icon">+</span> Create
+          </button>
+          @if (showCreateMenu()) {
+            <div style="position: absolute; right: 0; top: 44px; width: 210px; background: #fff; border-radius: 12px; box-shadow: 0 10px 25px rgba(15,23,42,0.15); border: 1px solid #e2e8f0; padding: 6px; z-index: 1000;">
+              <a routerLink="/bookings" (click)="showCreateMenu.set(false)" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #0f172a; text-decoration: none; font-size: 13px; font-weight: 600;">📅 New Booking</a>
+              <a routerLink="/jobs" (click)="showCreateMenu.set(false)" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #0f172a; text-decoration: none; font-size: 13px; font-weight: 600;">⚡ New Job Dispatch</a>
+              <a routerLink="/plumbers" (click)="showCreateMenu.set(false)" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #0f172a; text-decoration: none; font-size: 13px; font-weight: 600;">🔧 Add Plumber</a>
+              <a routerLink="/customers" (click)="showCreateMenu.set(false)" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #0f172a; text-decoration: none; font-size: 13px; font-weight: 600;">👥 Add Customer</a>
+              <a routerLink="/services" (click)="showCreateMenu.set(false)" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #0f172a; text-decoration: none; font-size: 13px; font-weight: 600;">🛠️ Add Service</a>
+            </div>
+          }
+        </div>
+
+        <!-- Admin Profile Menu Dropdown -->
+        <div class="user-profile-wrapper">
+          <div class="user-profile" (click)="toggleProfileMenu()">
+            <img
+              [src]="authService.currentUser()?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150'"
+              alt="Profile Avatar"
+              class="user-avatar"
+            />
+            <div class="user-info">
+              <span class="user-name">{{ authService.currentUser()?.name || 'Admin' }}</span>
+              <span class="user-role">{{ authService.currentUser()?.role || 'Super Admin' }}</span>
+            </div>
+            <span class="dropdown-caret">▼</span>
+          </div>
+
+          @if (showProfileMenu()) {
+            <div class="profile-dropdown-menu">
+              <div class="profile-summary">
+                <strong>{{ authService.currentUser()?.name || 'Administrator' }}</strong>
+                <span>{{ authService.currentUser()?.email || 'admin@plumbing.com' }}</span>
+                <small class="role-badge">Super Admin • Active</small>
+              </div>
+              <ul class="profile-links">
+                <li><a (click)="goToProfile()">👤 My Profile</a></li>
+                <li><a (click)="goToProfile()">✏️ Edit Profile</a></li>
+                <li><a (click)="goToProfile()">🔒 Change Password</a></li>
+                <li><a routerLink="/settings" (click)="showProfileMenu.set(false)">⚙️ Account Settings</a></li>
+                <li><a (click)="goToProfile()">📋 Activity / Login History</a></li>
+                <li class="divider"></li>
+                <li><a class="logout-link" (click)="logout()">🚪 Logout</a></li>
+              </ul>
+            </div>
+          }
+        </div>
+      </div>
+    </header>
+
+    <!-- Page Body Outlet -->
+    <main class="page-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>

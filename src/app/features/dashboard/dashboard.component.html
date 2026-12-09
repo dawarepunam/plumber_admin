@@ -1,0 +1,638 @@
+<div class="dashboard-container">
+  <!-- Toast Notification Message -->
+  @if (actionMessage()) {
+    <div class="toast-banner">
+      <span>✓ {{ actionMessage() }}</span>
+      <button (click)="actionMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- ROW 1: WELCOME & EXECUTIVE CONTROLS -->
+  <div class="welcome-bar">
+    <div class="welcome-text">
+      <div class="title-row">
+        <h1>Welcome back, Admin! 👋</h1>
+      </div>
+      <p class="tagline">AquaPro Plumbing Service Management System • Pune Central Control</p>
+    </div>
+
+    <div class="welcome-actions">
+      <!-- Live Date / Time Badge -->
+      <div class="datetime-pill">
+        <span class="cal-icon">📅</span>
+        <div class="date-info">
+          <strong>Today: {{ summary()?.systemStatus?.serverDate || 'Nov 25, 2026' }}</strong>
+          <small>Updated: {{ summary()?.systemStatus?.activeTime || '10:45 AM' }}</small>
+        </div>
+      </div>
+
+      <!-- Quick Date Range Selector -->
+      <div class="date-range-pills">
+        <button [class.active]="currentDateRange() === 'today'" (click)="setDateRange('today')">Today</button>
+        <button [class.active]="currentDateRange() === '7d'" (click)="setDateRange('7d')">7D</button>
+        <button [class.active]="currentDateRange() === '30d'" (click)="setDateRange('30d')">30D</button>
+        <button [class.active]="currentDateRange() === 'month'" (click)="setDateRange('month')">This Month</button>
+        <button class="calendar-btn" (click)="openCalendar()" title="Custom Date Range">🗓️</button>
+      </div>
+
+      <!-- Refresh & Export -->
+      <div class="action-btn-group">
+        <button class="btn btn-outline" (click)="refreshDashboard()" [disabled]="isRefreshing()">
+          <span [class.spin]="isRefreshing()">🔄</span> Refresh
+        </button>
+
+        <button class="btn btn-outline" (click)="exportReport('csv')" title="Export Real CSV Report">
+          📥 Export Report
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 2: TWO HORIZONTAL SCROLLABLE PANELS (Today's Enquiries & Today's Plumber Registrations) -->
+  <div class="dashboard-row top-panels-grid">
+    <!-- Panel A: Today's Enquiries - Customer Cards -->
+    <div
+      class="panel-card carousel-panel"
+      (mouseenter)="enquiryScrollPaused.set(true)"
+      (mouseleave)="enquiryScrollPaused.set(false)"
+    >
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">📩</span>
+          <h3>Today's Enquiries</h3>
+          <span class="badge badge-count">{{ summary()?.todayEnquiries?.length || 0 }}</span>
+        </div>
+        <div class="panel-controls">
+          <button class="nav-arrow" (click)="scrollEnquiries('prev')" title="Previous Customer">‹</button>
+          <button class="nav-arrow" (click)="scrollEnquiries('next')" title="Next Customer">›</button>
+          <a routerLink="/enquiries" class="view-all-link">View All →</a>
+        </div>
+      </div>
+
+      <div class="horizontal-scroll-container">
+        @if (summary()?.todayEnquiries?.length) {
+          <div
+            class="cards-track"
+            [style.transform]="'translateX(-' + (enquiryScrollIndex() * 50) + '%)'"
+          >
+            @for (enquiry of summary()?.todayEnquiries; track enquiry.id) {
+              <div class="customer-enquiry-card">
+                <div class="card-top-row">
+                  <div class="customer-info-left">
+                    @if (enquiry.customerPhoto) {
+                      <img [src]="enquiry.customerPhoto" alt="Customer Avatar" class="avatar" />
+                    } @else {
+                      <div class="avatar" [style.background]="getAvatarColor(enquiry.customerName)" style="display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:13px;">
+                        {{ getInitials(enquiry.customerName) }}
+                      </div>
+                    }
+                    <div>
+                      <h4 class="customer-name">{{ enquiry.customerName }}</h4>
+                      <code class="enquiry-id">{{ enquiry.enquiryNumber }}</code>
+                    </div>
+                  </div>
+                  <div class="card-badges-right">
+                    <span class="priority-pill" [class]="enquiry.priority?.toLowerCase() || 'medium'">
+                      {{ enquiry.priority || 'MEDIUM' }}
+                    </span>
+                    <span class="source-tag">Web</span>
+                  </div>
+                </div>
+
+                <div class="enquiry-details-grid">
+                  <div class="detail-row">
+                    <span class="icon">📞</span>
+                    <strong>{{ enquiry.phone }}</strong>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">🔧</span>
+                    <span>{{ enquiry.serviceName }}</span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">📍</span>
+                    <span>{{ enquiry.locationArea }}</span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">🕒</span>
+                    <small>{{ enquiry.timeString || 'Today' }}</small>
+                  </div>
+                </div>
+
+                <!-- Functional Card Actions -->
+                <div class="card-actions-toolbar">
+                  <button class="action-btn" (click)="callCustomer(enquiry.phone)" title="Call Customer">
+                    📞 Call
+                  </button>
+                  <button class="action-btn" (click)="whatsappCustomer(enquiry.phone, enquiry.customerName)" title="WhatsApp Customer">
+                    💬 WhatsApp
+                  </button>
+                  <button class="action-btn" (click)="viewLocationMap(enquiry.latitude, enquiry.longitude, enquiry.locationArea)" title="View on Maps">
+                    📍 Map
+                  </button>
+                  <button class="action-btn" (click)="createQuotation(enquiry)" title="Create Quotation">
+                    📑 Quote
+                  </button>
+                  <button class="action-btn btn-highlight" (click)="convertEnquiry(enquiry.id, enquiry.enquiryNumber)" title="Convert into Confirmed Booking">
+                    ⚡ Convert
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-state-panel">
+            <span class="empty-icon">📭</span>
+            <h4>No customer enquiries logged today</h4>
+            <p>New customer inquiries submitted via web portal or phone will appear here in real-time.</p>
+          </div>
+        }
+      </div>
+
+        @if ((summary()?.todayEnquiries?.length || 0) > 2) {
+        <div class="pagination-indicators">
+          @for (e of summary()?.todayEnquiries; track e.id; let idx = $index) {
+            <span class="dot-indicator" [class.active]="idx === enquiryScrollIndex()"></span>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Panel B: Today's Plumber Registrations - Plumber Cards -->
+    <div
+      class="panel-card carousel-panel"
+      (mouseenter)="plumberScrollPaused.set(true)"
+      (mouseleave)="plumberScrollPaused.set(false)"
+    >
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">👷</span>
+          <h3>Today's Plumber Registrations</h3>
+          <span class="badge badge-count">{{ summary()?.todayPlumberRegistrations?.length || 0 }}</span>
+        </div>
+        <div class="panel-controls">
+          <button class="nav-arrow" (click)="scrollPlumbers('prev')" title="Previous Plumber">‹</button>
+          <button class="nav-arrow" (click)="scrollPlumbers('next')" title="Next Plumber">›</button>
+          <a routerLink="/plumbers" class="view-all-link">View All →</a>
+        </div>
+      </div>
+
+      <div class="horizontal-scroll-container">
+        @if (summary()?.todayPlumberRegistrations?.length) {
+          <div
+            class="cards-track"
+            [style.transform]="'translateX(-' + (plumberScrollIndex() * 50) + '%)'"
+          >
+            @for (plumber of summary()?.todayPlumberRegistrations; track plumber.id) {
+              <div class="plumber-card">
+                <div class="card-top-row">
+                  <div class="plumber-info-left">
+                    <img
+                      [src]="plumber.photo || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150'"
+                      alt="Plumber Avatar"
+                      class="avatar"
+                    />
+                    <div>
+                      <h4 class="plumber-name">{{ plumber.name }}</h4>
+                      <code class="plumber-id">{{ plumber.plumberId }}</code>
+                    </div>
+                  </div>
+                  <span class="status-badge" [class.verified]="plumber.verificationStatus === 'VERIFIED'">
+                    {{ plumber.verificationStatus }}
+                  </span>
+                </div>
+
+                <div class="plumber-details-grid">
+                  <div class="detail-row">
+                    <span class="icon">📞</span>
+                    <strong>{{ plumber.phone }}</strong>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">⭐</span>
+                    <span>{{ plumber.experienceYears }}+ Years Experience</span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">📍</span>
+                    <span>{{ plumber.serviceArea }}</span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="icon">🕒</span>
+                    <small>{{ plumber.timeString || 'Today' }}</small>
+                  </div>
+                </div>
+
+                <!-- Functional Plumber Actions -->
+                <div class="card-actions-toolbar">
+                  <button class="action-btn" (click)="callCustomer(plumber.phone)" title="Call Plumber">
+                    📞 Call
+                  </button>
+                  <button class="action-btn" (click)="whatsappCustomer(plumber.phone, plumber.name)" title="WhatsApp Plumber">
+                    💬 WhatsApp
+                  </button>
+                  <button class="action-btn" (click)="requestPlumberDocs(plumber.id, plumber.name)" title="Request KYC Documents">
+                    📑 Docs
+                  </button>
+                  <button class="action-btn btn-highlight" (click)="goToAssignPlumber(plumber.id)" title="Assign Customer Job & Inventory">
+                    ⚡ Assign Job
+                  </button>
+                  <button class="action-btn btn-approve" (click)="approvePlumber(plumber.id, plumber.name)" title="Approve Registration">
+                    ✓ Approve
+                  </button>
+                  <button class="action-btn btn-reject" (click)="rejectPlumber(plumber.id, plumber.name)" title="Reject Registration">
+                    ✕ Reject
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-state-panel">
+            <span class="empty-icon">👷‍♂️</span>
+            <h4>No new plumber registrations today</h4>
+            <p>New technician signups and onboarding profiles will appear here for administrative verification.</p>
+          </div>
+        }
+      </div>
+
+      @if ((summary()?.todayPlumberRegistrations?.length || 0) > 2) {
+        <div class="pagination-indicators">
+          @for (p of summary()?.todayPlumberRegistrations; track p.id; let idx = $index) {
+            <span class="dot-indicator" [class.active]="idx === plumberScrollIndex()"></span>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- ROW 3: TODAY'S BUSINESS STATISTICS (Exactly 6 Real Operational Today KPI Cards) -->
+  <div class="section-container">
+    <div class="section-header">
+      <div class="title-wrap">
+        <h2>Today's Business Statistics</h2>
+        <span class="subtext">Real-time daily operational performance (Timestamps synced with Pune, India time)</span>
+      </div>
+      <span class="badge badge-live">LIVE TODAY ONLY</span>
+    </div>
+
+    <div class="kpi-grid-six">
+      <!-- 1. Today's Bookings -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/bookings')" title="Click to view Today's Bookings">
+        <div class="kpi-top">
+          <span class="kpi-icon blue">📅</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's Bookings</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayBookings || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Bookings created today</small>
+        </div>
+      </div>
+
+      <!-- 2. Today's New Plumber Registrations -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/plumbers')" title="Click to view Today's Plumbers">
+        <div class="kpi-top">
+          <span class="kpi-icon teal">🔧</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's New Plumbers</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayNewPlumbers || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Plumbers registered today</small>
+        </div>
+      </div>
+
+      <!-- 3. Today's New Customers -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/customers')" title="Click to view Today's Customers">
+        <div class="kpi-top">
+          <span class="kpi-icon purple">👥</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's New Customers</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayNewCustomers || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Customer signups today</small>
+        </div>
+      </div>
+
+      <!-- 4. Today's Enquiries -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/enquiries')" title="Click to view Today's Enquiries">
+        <div class="kpi-top">
+          <span class="kpi-icon orange">📩</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's Enquiries</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayEnquiries || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Leads logged today</small>
+        </div>
+      </div>
+
+      <!-- 5. Today's Completed Jobs -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/jobs')" title="Click to view Today's Completed Jobs">
+        <div class="kpi-top">
+          <span class="kpi-icon green">✅</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's Completed Jobs</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayCompletedJobs || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Jobs completed today</small>
+        </div>
+      </div>
+
+      <!-- 6. Today's Cancelled Bookings -->
+      <div class="kpi-card clickable" (click)="navigateToModule('/bookings')" title="Click to view Cancelled Bookings">
+        <div class="kpi-top">
+          <span class="kpi-icon red">❌</span>
+          <span class="view-tag">View →</span>
+        </div>
+        <div class="kpi-body">
+          <span class="kpi-label">Today's Cancelled Bookings</span>
+          <h3 class="kpi-number">{{ summary()?.todayBusinessStats?.todayCancelledBookings || 0 }}</h3>
+        </div>
+        <div class="kpi-footer">
+          <small>Cancellations recorded today</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 4: FINANCIAL PERFORMANCE & LIVE PLUMBER TRACKING -->
+  <div class="dashboard-row mid-grid">
+    <!-- Financial Performance -->
+    <div class="panel-card financial-panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">💳</span>
+          <h3>Financial Performance</h3>
+        </div>
+        <span class="filter-badge">Verified Collections</span>
+      </div>
+
+      <div class="financial-cards-grid">
+        <div class="fin-card">
+          <div class="fin-icon green">💰</div>
+          <div class="fin-info">
+            <span class="label">Total Revenue</span>
+            <h4>₹{{ summary()?.financialKpis?.totalRevenue | number:'1.0-0' }}</h4>
+            <span class="growth positive">{{ summary()?.financialKpis?.totalRevenueGrowth }}</span>
+          </div>
+        </div>
+
+        <div class="fin-card">
+          <div class="fin-icon blue">💵</div>
+          <div class="fin-info">
+            <span class="label">Today's Revenue</span>
+            <h4>₹{{ summary()?.financialKpis?.todayRevenue | number:'1.0-0' }}</h4>
+            <span class="growth positive">{{ summary()?.financialKpis?.todayRevenueGrowth }}</span>
+          </div>
+        </div>
+
+        <div class="fin-card">
+          <div class="fin-icon orange">⏳</div>
+          <div class="fin-info">
+            <span class="label">Pending Payments</span>
+            <h4>₹{{ summary()?.financialKpis?.pendingPayments | number:'1.0-0' }}</h4>
+            <small>Uncollected</small>
+          </div>
+        </div>
+
+        <div class="fin-card">
+          <div class="fin-icon gray">📉</div>
+          <div class="fin-info">
+            <span class="label">Total Expenses</span>
+            <h4>₹{{ summary()?.financialKpis?.totalExpenses | number:'1.0-0' }}</h4>
+            <small>Operations</small>
+          </div>
+        </div>
+
+        <div class="fin-card">
+          <div class="fin-icon red">🔄</div>
+          <div class="fin-info">
+            <span class="label">Refunds</span>
+            <h4>₹{{ summary()?.financialKpis?.totalRefunds | number:'1.0-0' }}</h4>
+            <small>Processed</small>
+          </div>
+        </div>
+
+        <div class="fin-card">
+          <div class="fin-icon amber">⚖️</div>
+          <div class="fin-info">
+            <span class="label">Outstanding Amount</span>
+            <h4>₹{{ summary()?.financialKpis?.outstandingAmount | number:'1.0-0' }}</h4>
+            <small>Receivables</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Plumber Tracking Panel -->
+    <div class="panel-card tracking-panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">📍</span>
+          <h3>Live Plumber Tracking</h3>
+          <span class="badge badge-active">{{ summary()?.liveTracking?.activeCount || 28 }} Active Fleet</span>
+        </div>
+        <a routerLink="/location-tracking" class="view-all-link">View Full Map →</a>
+      </div>
+
+      <div class="map-container">
+        <!-- Interactive Map Preview Graphic with Real Marker Pins -->
+        <div class="map-bg">
+          <div class="map-pin pin-1" title="Sandeep Pawar (Active)">📍</div>
+          <div class="map-pin pin-2" title="Rohit Deshmukh (En Route)">📍</div>
+          <div class="map-pin pin-3" title="Amit Shinde (Available)">📍</div>
+          <div class="city-label">Pune Metropolitan Service Fleet</div>
+        </div>
+
+        @if (selectedTrackingPlumber()) {
+          <div class="technician-floating-card">
+            <img [src]="selectedTrackingPlumber().photo || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=150'" alt="Technician" class="tech-avatar" />
+            <div class="tech-details">
+              <div class="tech-header">
+                <strong>{{ selectedTrackingPlumber().name }}</strong>
+                <span class="badge badge-success">● {{ selectedTrackingPlumber().status }}</span>
+              </div>
+              <small class="tech-job">{{ selectedTrackingPlumber().jobNumber }}</small>
+              <div class="tech-gps">
+                <span>📍 {{ selectedTrackingPlumber().locationText }}</span>
+                <span>🕒 {{ selectedTrackingPlumber().updatedAgo }}</span>
+              </div>
+            </div>
+            <button class="btn btn-sm btn-primary" routerLink="/location-tracking">Details</button>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 5: INVENTORY & STOCK ALERTS + PENDING ACTIONS -->
+  <div class="dashboard-row bottom-grid">
+    <!-- Inventory & Stock Alerts -->
+    <div class="panel-card">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">📦</span>
+          <h3>Inventory & Stock Alerts</h3>
+        </div>
+        <a routerLink="/inventory" class="view-all-link">View Stock Ledger →</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>Item Code</th>
+              <th>Material</th>
+              <th>Stock</th>
+              <th>Min. Level</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of summary()?.inventoryAlerts; track item.id) {
+              <tr>
+                <td><code>{{ item.itemCode }}</code></td>
+                <td><strong>{{ item.material }}</strong></td>
+                <td>{{ item.stock }}</td>
+                <td>{{ item.minLevel }}</td>
+                <td>
+                  <span class="badge" [class.badge-danger]="item.status === 'Out of Stock'" [class.badge-warning]="item.status === 'Low Stock'" [class.badge-success]="item.status === 'Adequate'">
+                    {{ item.status }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Pending Actions Center -->
+    <div class="panel-card">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="icon">⚡</span>
+          <h3>Pending Actions Center</h3>
+        </div>
+        <span class="filter-badge">Prioritized</span>
+      </div>
+
+      <div class="pending-actions-list">
+        <a routerLink="/plumbers" class="action-item">
+          <div class="action-item-left">
+            <span class="action-icon orange">👷</span>
+            <div class="action-text">
+              <strong>Plumber Approvals</strong>
+              <small>New verification requests pending review</small>
+            </div>
+          </div>
+          <span class="action-count red">{{ summary()?.pendingActions?.plumberApprovals || 0 }}</span>
+        </a>
+
+        <a routerLink="/quotations" class="action-item">
+          <div class="action-item-left">
+            <span class="action-icon blue">📑</span>
+            <div class="action-text">
+              <strong>Pending Quotations</strong>
+              <small>Awaiting customer approval or sign-off</small>
+            </div>
+          </div>
+          <span class="action-count">{{ summary()?.pendingActions?.pendingQuotations || 0 }}</span>
+        </a>
+
+        <a routerLink="/material-requests" class="action-item">
+          <div class="action-item-left">
+            <span class="action-icon purple">📋</span>
+            <div class="action-text">
+              <strong>Material Requests</strong>
+              <small>Parts requisition by on-site technicians</small>
+            </div>
+          </div>
+          <span class="action-count">{{ summary()?.pendingActions?.materialRequests || 0 }}</span>
+        </a>
+
+        <a routerLink="/complaints" class="action-item">
+          <div class="action-item-left">
+            <span class="action-icon red">⚠️</span>
+            <div class="action-text">
+              <strong>Customer Complaints</strong>
+              <small>Open escalation tickets requiring resolution</small>
+            </div>
+          </div>
+          <span class="action-count red">{{ summary()?.pendingActions?.complaints || 0 }}</span>
+        </a>
+
+        <a routerLink="/inspections" class="action-item">
+          <div class="action-item-left">
+            <span class="action-icon green">🔍</span>
+            <div class="action-text">
+              <strong>Supervisor Inspections</strong>
+              <small>Quality audits pending supervisor signoff</small>
+            </div>
+          </div>
+          <span class="action-count">{{ summary()?.pendingActions?.inspections || 0 }}</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 6: RECENT ACTIVITIES AUDIT STREAM -->
+  <div class="panel-card activity-stream-card">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span class="icon">🕒</span>
+        <h3>Recent Operations & Dispatch Stream</h3>
+      </div>
+      <a routerLink="/bookings" class="view-all-link">View Full Audit Log →</a>
+    </div>
+
+    <div class="activity-timeline-row">
+      @for (activity of summary()?.recentActivities; track activity.id) {
+        <div class="timeline-entry">
+          <div class="entry-dot"></div>
+          <div class="entry-content">
+            <p>{{ activity.title }}</p>
+            <small>{{ activity.time }}</small>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- CUSTOM CALENDAR MODAL -->
+  @if (showCalendarModal()) {
+    <div class="modal-backdrop" (click)="closeCalendar()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Select Custom Date Range</h3>
+          <button class="close-btn" (click)="closeCalendar()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="date-input-group">
+            <label>Start Date</label>
+            <input type="date" [ngModel]="customStartDate()" (ngModelChange)="customStartDate.set($event)" />
+          </div>
+          <div class="date-input-group">
+            <label>End Date</label>
+            <input type="date" [ngModel]="customEndDate()" (ngModelChange)="customEndDate.set($event)" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" (click)="closeCalendar()">Cancel</button>
+          <button class="btn btn-primary" (click)="applyCustomDateRange()">Apply Range</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

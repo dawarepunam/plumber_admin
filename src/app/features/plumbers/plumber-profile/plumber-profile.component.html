@@ -1,0 +1,527 @@
+<div class="profile-page-container">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="toast-banner">
+      <span>✓ {{ toastMessage() }}</span>
+      <button (click)="toastMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Top Breadcrumb -->
+  <div class="top-breadcrumb">
+    <a routerLink="/plumbers" class="back-link">← Back to Plumber Management</a>
+    <span class="sep">/</span>
+    <span class="current">{{ plumber()?.name || 'Technician Profile' }}</span>
+  </div>
+
+  @if (isLoading()) {
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <span>Loading technician profile and live telemetry...</span>
+    </div>
+  } @else if (plumber()) {
+    <!-- 1. PROFILE HEADER -->
+    <div class="plumber-hero-card">
+      <div class="hero-main-left">
+        <img
+          [src]="plumber()?.avatarUrl"
+          alt="Technician Photograph"
+          class="plumber-hero-avatar"
+        />
+        <div class="plumber-meta-stack">
+          <div class="name-status-row">
+            <h2>{{ plumber()?.name }}</h2>
+            <code class="id-tag">{{ plumber()?.plumberId }}</code>
+            <span
+              class="badge-availability"
+              [class.available]="plumber()?.availability === 'AVAILABLE'"
+              [class.on-job]="plumber()?.availability === 'ON_JOB'"
+              [class.offline]="plumber()?.availability === 'OFFLINE'"
+            >
+              ● {{ plumber()?.availability }}
+            </span>
+            <span class="badge-verification verified">✓ {{ plumber()?.verificationStatus }}</span>
+          </div>
+
+          <div class="contact-details-row">
+            <span>📞 {{ plumber()?.phone }}</span>
+            <span>📧 {{ plumber()?.email }}</span>
+            <span>⭐ Rating: <strong>{{ plumber()?.rating }} / 5.0</strong></span>
+            <span>💼 Base Rate: ₹{{ plumber()?.hourlyRate }}/hr</span>
+            <span class="distance-chip">📍 {{ plumber()?.distanceFromOffice }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Action Buttons (Plumber Profile is managed by Plumber in App) -->
+      <div class="hero-actions">
+        <button class="btn btn-call" (click)="callPlumber(plumber()?.phone)">📞 Call</button>
+        <button class="btn btn-wa" (click)="whatsappPlumber(plumber()?.phone, plumber()?.name)">💬 WhatsApp</button>
+        <button class="btn btn-primary" (click)="assignJob()">+ Assign Job</button>
+      </div>
+    </div>
+
+    <!-- 2. TODAY'S WORK (Clickable Cards to Filter & Sort Jobs) -->
+    <div class="today-work-indicators-strip">
+      <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'ALL' ? '#f8fafc' : 'transparent'" (click)="selectWorkFilter('ALL')">
+        <span class="label">Total Assigned</span>
+        <strong class="val text-dark">{{ todayWork().assigned }}</strong>
+        <small>All Work Orders</small>
+      </div>
+      <div class="divider"></div>
+      <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'COMPLETED' ? '#f0fdf4' : 'transparent'" (click)="selectWorkFilter('COMPLETED')">
+        <span class="label">Completed</span>
+        <strong class="val text-green">{{ todayWork().completed }}</strong>
+        <small>Jobs Done ✓</small>
+      </div>
+      <div class="divider"></div>
+      <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'IN_PROGRESS' ? '#eff6ff' : 'transparent'" (click)="selectWorkFilter('IN_PROGRESS')">
+        <span class="label">In Progress</span>
+        <strong class="val text-blue">{{ todayWork().inProgress }}</strong>
+        <small>Active On-Site</small>
+      </div>
+      <div class="divider"></div>
+      <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'PENDING' ? '#fff7ed' : 'transparent'" (click)="selectWorkFilter('PENDING')">
+        <span class="label">Pending / Assigned</span>
+        <strong class="val text-orange">{{ todayWork().pending }}</strong>
+        <small>Queued Slots</small>
+      </div>
+    </div>
+
+    <!-- 3. CURRENT JOB & LIVE GPS MAP (Two-Column Layout) -->
+    <div class="two-column-job-map-grid">
+      <!-- Left: Current Job Details -->
+      <div class="info-card">
+        <div class="card-header">
+          <div class="header-title">
+            <span class="icon">⚡</span>
+            <h3>Active Work Order & Customer Details</h3>
+          </div>
+          <span class="badge-active-job">ON DUTY</span>
+        </div>
+
+        <div class="job-details-body">
+          <div class="job-meta-item">
+            <span class="meta-label">Work Order ID:</span>
+            <span class="meta-val"><code>{{ plumber()?.currentJob?.id }}</code></span>
+          </div>
+
+          <div class="job-meta-item">
+            <span class="meta-label">Service Type:</span>
+            <span class="meta-val"><strong>{{ plumber()?.currentJob?.service }}</strong></span>
+          </div>
+
+          <div class="job-meta-item">
+            <span class="meta-label">Customer Name:</span>
+            <span class="meta-val">{{ plumber()?.currentJob?.customer?.name }}</span>
+          </div>
+
+          <div class="job-meta-item">
+            <span class="meta-label">Customer Contact:</span>
+            <span class="meta-val">📞 {{ plumber()?.currentJob?.customer?.phone }}</span>
+          </div>
+
+          <div class="job-meta-item full-width">
+            <span class="meta-label">Service Site Address:</span>
+            <span class="meta-val">📍 {{ plumber()?.currentJob?.customer?.address }}</span>
+          </div>
+
+          <div class="job-meta-item">
+            <span class="meta-label">Scheduled Slot:</span>
+            <span class="meta-val">{{ plumber()?.currentJob?.scheduledSlot }}</span>
+          </div>
+
+          <div class="job-meta-item">
+            <span class="meta-label">Work Started:</span>
+            <span class="meta-val text-green">{{ plumber()?.currentJob?.startTime }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live GPS Map (Integrated map visualization) -->
+      <div class="info-card map-card">
+        <div class="card-header">
+          <div class="header-title">
+            <span class="icon">📍</span>
+            <h3>Technician & Customer GPS Telemetry</h3>
+          </div>
+          <span class="gps-status-badge">🟢 Live GPS Online</span>
+        </div>
+
+        <div class="map-view-box">
+          <div class="map-graphic">
+            <!-- Central Office Reference Marker -->
+            <div class="map-marker office-marker" title="AquaPro Central Office, Viman Nagar">
+              🏢 HQ (Viman Nagar)
+            </div>
+
+            <!-- Plumber Marker Pin -->
+            <div class="map-marker plumber-pin" title="Technician Live Location">
+              📍 <strong>{{ plumber()?.name }}</strong>
+            </div>
+
+            <!-- Customer Destination Marker Pin -->
+            <div class="map-marker customer-pin" title="Customer Site Destination">
+              🎯 Customer Site (Sunita Joshi)
+            </div>
+
+            <div class="route-line"></div>
+          </div>
+
+          <div class="map-footer-telemetry">
+            <div>
+              <span>Distance to Site: <strong>{{ plumber()?.currentJob?.customer?.distanceFromPlumber }}</strong></span>
+              <span>• Distance to Viman Nagar HQ: <strong>{{ plumber()?.distanceFromOffice }}</strong></span>
+            </div>
+            <small>{{ plumber()?.currentJob?.gpsUpdate }}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. TODAY'S ACTIVITY TIMELINE -->
+    <div class="info-card timeline-card">
+      <div class="card-header">
+        <div class="header-title">
+          <span class="icon">🕒</span>
+          <h3>Today's Shift Activity & Dispatch Timeline</h3>
+        </div>
+        <span class="date-tag">Today, Nov 25, 2026</span>
+      </div>
+
+      <div class="timeline-horizontal-scroll">
+        <div class="timeline-steps">
+          @for (step of plumber()?.timeline; track $index) {
+            <div class="timeline-step">
+              <div class="step-time">{{ step.time }}</div>
+              <div class="step-dot"></div>
+              <div class="step-content">
+                <strong>{{ step.title }}</strong>
+                <p>{{ step.desc }}</p>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. EXPANDABLE PROFILE SECTIONS (Clean Accordion Sections - NOT Horizontal Tabs) -->
+    <div class="accordion-container">
+      <!-- Section 1: Personal Information -->
+      <div class="accordion-item" [class.open]="expandedSections()['personal']">
+        <div class="accordion-header" (click)="toggleSection('personal')">
+          <div class="acc-title">
+            <span class="acc-icon">👤</span>
+            <h4>1. Personal Information</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['personal'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['personal']) {
+          <div class="accordion-body">
+            <div class="details-two-col">
+              <div class="detail-cell">
+                <span class="d-label">Full Name:</span>
+                <span class="d-val">{{ plumber()?.name }}</span>
+              </div>
+              <div class="detail-cell">
+                <span class="d-label">Date of Birth:</span>
+                <span class="d-val">{{ plumber()?.personalInfo?.dob }}</span>
+              </div>
+              <div class="detail-cell">
+                <span class="d-label">Blood Group:</span>
+                <span class="d-val">{{ plumber()?.personalInfo?.bloodGroup }}</span>
+              </div>
+              <div class="detail-cell">
+                <span class="d-label">Languages Known:</span>
+                <span class="d-val">{{ plumber()?.personalInfo?.languages }}</span>
+              </div>
+              <div class="detail-cell full-width">
+                <span class="d-label">Residential Address:</span>
+                <span class="d-val">{{ plumber()?.personalInfo?.address }}</span>
+              </div>
+              <div class="detail-cell full-width">
+                <span class="d-label">Emergency Contact:</span>
+                <span class="d-val">{{ plumber()?.personalInfo?.emergencyContact }}</span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Section 2: Skills & Experience -->
+      <div class="accordion-item" [class.open]="expandedSections()['skills']">
+        <div class="accordion-header" (click)="toggleSection('skills')">
+          <div class="acc-title">
+            <span class="acc-icon">🛠️</span>
+            <h4>2. Skills & Field Experience</h4>
+            <span class="acc-badge">{{ plumber()?.experienceYears }}+ Years Experience</span>
+          </div>
+          <span class="chevron">{{ expandedSections()['skills'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['skills']) {
+          <div class="accordion-body">
+            <div class="skills-tag-cloud">
+              @for (skill of plumber()?.skills; track skill) {
+                <span class="skill-tag">✓ {{ skill }}</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Section 3: Documents & Verification -->
+      <div class="accordion-item" [class.open]="expandedSections()['documents']">
+        <div class="accordion-header" (click)="toggleSection('documents')">
+          <div class="acc-title">
+            <span class="acc-icon">📑</span>
+            <h4>3. KYC Documents & Verification Status</h4>
+            <span class="acc-badge verified">All Verified</span>
+          </div>
+          <span class="chevron">{{ expandedSections()['documents'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['documents']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Document Type</th>
+                  <th>Verification Status</th>
+                  <th>Verified Date</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (doc of plumber()?.documents; track doc.name) {
+                  <tr>
+                    <td><strong>{{ doc.name }}</strong></td>
+                    <td><span class="status-pill success">{{ doc.status }}</span></td>
+                    <td>{{ doc.date }}</td>
+                    <td class="text-right"><button class="btn-table-action">View Doc 👁️</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 4: Current & Upcoming Jobs -->
+      <div class="accordion-item" [class.open]="expandedSections()['currentJobs']">
+        <div class="accordion-header" (click)="toggleSection('currentJobs')">
+          <div class="acc-title">
+            <span class="acc-icon">📅</span>
+            <h4>4. Current & Upcoming Jobs Queue</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['currentJobs'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['currentJobs']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Job ID</th>
+                  <th>Customer</th>
+                  <th>Service</th>
+                  <th>Customer Address</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (j of getActiveAndPendingJobs(); track j.id) {
+                  <tr>
+                    <td><code>{{ j.jobNumber }}</code></td>
+                    <td><strong>{{ j.customerName }}</strong><br /><small>📞 {{ j.customerPhone }}</small></td>
+                    <td>{{ j.service }}</td>
+                    <td>{{ j.address }}</td>
+                    <td><span class="status-pill in-progress">{{ j.status }}</span></td>
+                  </tr>
+                }
+                @if (!getActiveAndPendingJobs().length) {
+                  <tr>
+                    <td colspan="5" style="text-align:center; color:#64748b; padding:14px;">No active or pending jobs right now.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 5: Completed Job History -->
+      <div class="accordion-item" [class.open]="expandedSections()['jobHistory']">
+        <div class="accordion-header" (click)="toggleSection('jobHistory')">
+          <div class="acc-title">
+            <span class="acc-icon">✅</span>
+            <h4>5. Completed Job History ({{ getCompletedJobs().length }})</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['jobHistory'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['jobHistory']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Job ID</th>
+                  <th>Customer</th>
+                  <th>Service Done</th>
+                  <th>Completed On</th>
+                  <th>QA Status</th>
+                  <th>Payout</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (cj of getCompletedJobs(); track cj.id) {
+                  <tr>
+                    <td><code>{{ cj.jobNumber }}</code></td>
+                    <td><strong>{{ cj.customerName }}</strong><br /><small>📞 {{ cj.customerPhone }}</small></td>
+                    <td>{{ cj.service }}</td>
+                    <td>{{ (cj.completionTime || cj.createdAt) | date:'medium' }}</td>
+                    <td>
+                      <span class="status-pill success">
+                        {{ cj.qaStatus ? (cj.qaStatus + ' (' + (cj.qaScore || 100) + '%)') : 'COMPLETED ✓' }}
+                      </span>
+                    </td>
+                    <td><strong>₹{{ cj.amount | number:'1.0-0' }}</strong></td>
+                  </tr>
+                }
+                @if (!getCompletedJobs().length) {
+                  <tr>
+                    <td colspan="6" style="text-align:center; color:#64748b; padding:14px;">No completed jobs logged yet.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 6: Attendance History -->
+      <div class="accordion-item" [class.open]="expandedSections()['attendance']">
+        <div class="accordion-header" (click)="toggleSection('attendance')">
+          <div class="acc-title">
+            <span class="acc-icon">🕒</span>
+            <h4>6. Attendance & Physical Depot Check-in History</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['attendance'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['attendance']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Check-In Time</th>
+                  <th>Depot Location</th>
+                  <th>Check-Out Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Nov 25, 2026 (Today)</td>
+                  <td>08:45 AM</td>
+                  <td>AquaPro Depot, Viman Nagar</td>
+                  <td>Active Shift</td>
+                  <td><span class="status-pill success">PRESENT</span></td>
+                </tr>
+                <tr>
+                  <td>Nov 24, 2026</td>
+                  <td>08:30 AM</td>
+                  <td>AquaPro Depot, Viman Nagar</td>
+                  <td>07:15 PM</td>
+                  <td><span class="status-pill success">PRESENT</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 7: Inventory Issued / Used / Returned -->
+      <div class="accordion-item" [class.open]="expandedSections()['inventory']">
+        <div class="accordion-header" (click)="toggleSection('inventory')">
+          <div class="acc-title">
+            <span class="acc-icon">📦</span>
+            <h4>7. Inventory Issued / Used / Returned (Tool Ledger)</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['inventory'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['inventory']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Item Code</th>
+                  <th>Material Name</th>
+                  <th>Qty</th>
+                  <th>Job ID</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (inv of plumber()?.realMaterials; track $index) {
+                  <tr>
+                    <td><code>{{ inv.itemCode }}</code></td>
+                    <td><strong>{{ inv.name }}</strong></td>
+                    <td>{{ inv.quantity }} {{ inv.unit }}</td>
+                    <td><code>{{ inv.jobNumber }}</code></td>
+                    <td>{{ inv.createdAt | date:'short' }}</td>
+                    <td>
+                      <span class="status-pill" [class.success]="inv.status === 'FULFILLED'">
+                        {{ inv.status }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+                @if (!plumber()?.realMaterials?.length) {
+                  <tr>
+                    <td colspan="6" style="text-align:center; color:#64748b; padding:14px;">No inventory materials issued or requested yet.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 8: Activity History -->
+      <div class="accordion-item" [class.open]="expandedSections()['activityHistory']">
+        <div class="accordion-header" (click)="toggleSection('activityHistory')">
+          <div class="acc-title">
+            <span class="acc-icon">📜</span>
+            <h4>8. Complete Activity & Shift History Logs</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['activityHistory'] ? '▲' : '▼' }}</span>
+        </div>
+
+        @if (expandedSections()['activityHistory']) {
+          <div class="accordion-body">
+            <p class="history-subtext">Detailed immutable audit log for technician actions, logins, and job events.</p>
+            <div class="log-stream">
+              <div class="log-item">
+                <span class="log-time">Nov 25, 08:30 AM</span>
+                <span class="log-text">App login verified via IMEI + OTP authentication</span>
+              </div>
+              <div class="log-item">
+                <span class="log-time">Nov 25, 08:45 AM</span>
+                <span class="log-text">Depot physical fingerprint check-in logged at Viman Nagar Hub</span>
+              </div>
+              <div class="log-item">
+                <span class="log-time">Nov 25, 09:30 AM</span>
+                <span class="log-text">Auto-assigned JOB-20261125-009 via Smart Dispatch Engine</span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,174 @@
+/* Global AquaPro Theme Variables & Base Styles */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+
+:root {
+  --primary-navy: #0f172a;
+  --primary-blue: #0284c7;
+  --royal-blue: #1e40af;
+  --accent-blue: #38bdf8;
+  --slate-bg: #f8fafc;
+  --border-color: #e2e8f0;
+  --text-dark: #0f172a;
+  --text-muted: #64748b;
+  --success: #16a34a;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--slate-bg);
+  color: var(--text-dark);
+  -webkit-font-smoothing: antialiased;
+}
+
+code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8125rem;
+  background: #f1f5f9;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  color: #0369a1;
+}
+
+button {
+  font-family: inherit;
+}
+
+
+/* =========================================================
+   GLOBAL RESPONSIVE RULES: Mobile (iOS/Android), Tablet, Mac
+   ========================================================= */
+html, body {
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1024px) {
+  .profile-grid,
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .profile-grid,
+  .kpi-grid,
+  .form-row {
+    grid-template-columns: 1fr !important;
+    flex-direction: column !important;
+  }
+
+  .table-card-header,
+  .header-left-title,
+  .filter-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  .enterprise-table {
+    min-width: 680px;
+  }
+}
+
+/* Tablet-First & Touch-Friendly Polish (iPad, Android Tablet, All iPhones, Mac) */
+@media (max-width: 1024px) {
+  .metrics-strip,
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .toolbar-card {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .metrics-strip,
+  .kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+  button, .btn {
+    min-height: 40px;
+  }
+}
+
+/* Universal Overflow & Table Containment for Mobile, Tablet, iOS, Mac, Windows */
+app-root, .app-layout, .main-content, .page-content {
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+}
+
+@media (max-width: 1024px) {
+  table {
+    display: block !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
+
+/* Fix Page Header Cards & Top Search Bar on Mobile / Narrow Screens */
+@media (max-width: 768px) {
+  .header-card,
+  .page-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    padding: 14px !important;
+  }
+
+  .header-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .header-actions > button {
+    flex: 1 1 auto !important;
+  }
+
+  .search-wrapper,
+  .global-search-box {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* Responsive Top Header across Mobile, Tablet, iOS, Mac, Windows */
+@media (max-width: 768px) {
+  .top-header,
+  .topbar,
+  header.app-header {
+    flex-wrap: wrap !important;
+    height: auto !important;
+    min-height: 56px !important;
+    padding: 8px 12px !important;
+    gap: 8px !important;
+  }
+}
