@@ -172,3 +172,13 @@ app-root, .app-layout, .main-content, .page-content {
     gap: 8px !important;
   }
 }
+
+/* Keep Sidebar Fixed/Sticky on Desktop & Laptop while scrolling page */
+@media (min-width: 769px) {
+  .sidebar {
+    position: sticky !important;
+    top: 0 !important;
+    height: 100vh !important;
+    align-self: flex-start !important;
+  }
+}
