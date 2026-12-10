@@ -1,5 +1,5 @@
 export const environment = {
-  production: false,
-  apiUrl: 'http://localhost:3000/api/v1',
+  production: true,
+  apiUrl: 'https://plumber-admin-backend.onrender.com/api/v1',
   googleClientId: 'your-google-client-id.apps.googleusercontent.com',
 };
