@@ -63,6 +63,7 @@
           <span class="search-icon">🔍</span>
           <input
             type="text"
+            aria-label="Global search"
             [ngModel]="searchQuery()"
             (ngModelChange)="onSearchChange($event)"
             placeholder="Search customer, plumber, booking, job, invoice... (Ctrl + K)"
@@ -244,8 +245,8 @@
         </div>
 
         <div style="position: relative;">
-          <button class="btn-create" (click)="showCreateMenu.set(!showCreateMenu())">
-            <span class="plus-icon">+</span> Create
+          <button class="btn-create" type="button" aria-label="Create new record" (click)="showCreateMenu.set(!showCreateMenu())">
+            <span class="plus-icon">+</span><span class="create-label">Create</span>
           </button>
           @if (showCreateMenu()) {
             <div style="position: absolute; right: 0; top: 44px; width: 210px; background: #fff; border-radius: 12px; box-shadow: 0 10px 25px rgba(15,23,42,0.15); border: 1px solid #e2e8f0; padding: 6px; z-index: 1000;">

@@ -13,61 +13,85 @@ import { ApiService } from '../../../core/services/api.service';
 })
 export class PlumberProfileComponent implements OnInit {
   isLoading = signal(true);
+  loadError = signal<string | null>(null);
   plumber = signal<any | null>(null);
+  sensitiveInfo = signal<{ documents: any[]; bankDetails: any } | null>(null);
+  authorizedLocation = signal<any | null>(null);
+  actionLoading = signal(false);
 
-  // Central Hub Reference: Viman Nagar, Pune
-  readonly officeLocation = {
-    name: 'AquaPro HQ, Viman Nagar, Pune',
-    latitude: 18.5679,
-    longitude: 73.9143,
-  };
+  // Admin Action Modals
+  activeModal = signal<'NONE' | 'REJECT_KYC' | 'REQUEST_DOCS' | 'SUSPEND' | 'BLACKLIST'>('NONE');
+  actionReason = '';
+  requestedDocsInput = 'Government Photo ID (Aadhaar / Voter ID), Plumbing Trade Certificate';
 
-  // Today's Work Indicators (Real counts + clickable filter)
+  // Editable Admin Notes
+  adminNotesInput = '';
+  savingNotes = signal(false);
+
+  // Work Queue Filter
   todayWork = signal({
     assigned: 0,
     completed: 0,
     inProgress: 0,
     pending: 0,
+    cancelled: 0,
   });
   activeWorkFilter = signal<'ALL' | 'COMPLETED' | 'IN_PROGRESS' | 'PENDING'>('ALL');
 
-  // Expandable Profile Sections (Accordion State - NOT Horizontal Tabs)
+  // Expandable Sections
   expandedSections = signal<{ [key: string]: boolean }>({
     personal: true,
     skills: true,
-    documents: false,
+    documents: true,
     currentJobs: true,
     jobHistory: false,
+    locationHistory: false,
     attendance: false,
+    earnings: false,
     inventory: false,
-    activityHistory: false,
+    reviewsComplaints: false,
+    adminNotes: true,
   });
 
   toastMessage = signal<string | null>(null);
 
+  readonly officeLocation = {
+    name: 'AquaPro Central Hub, Viman Nagar, Pune',
+    latitude: 18.5679,
+    longitude: 73.9143,
+  };
+
   constructor(
     private route: ActivatedRoute,
     private apiService: ApiService,
-    private router: Router
+    private router: Router,
   ) {}
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id') || 'plm-1';
-    this.loadProfile(id);
+    this.route.paramMap.subscribe((params) => {
+      const id = params.get('id');
+      if (id) {
+        this.sensitiveInfo.set(null);
+        this.authorizedLocation.set(null);
+        this.loadProfile(id);
+      }
+    });
   }
 
   loadProfile(id: string): void {
     this.isLoading.set(true);
+    this.loadError.set(null);
 
     this.apiService.getPlumberById(id).subscribe({
       next: (data: any) => {
         const enriched = this.enrichPlumberProfile(data);
         this.plumber.set(enriched);
+        this.adminNotesInput = data?.internalNotes || '';
         this.isLoading.set(false);
       },
-      error: () => {
-        // Fallback realistic profile
-        this.plumber.set(this.getMockPlumberProfile());
+      error: (err) => {
+        this.plumber.set(null);
+        this.loadError.set(err?.error?.message || 'Failed to load plumber profile from PostgreSQL.');
         this.isLoading.set(false);
       },
     });
@@ -80,21 +104,239 @@ export class PlumberProfileComponent implements OnInit {
     }));
   }
 
-  // Quick Header Actions
   callPlumber(phone?: string): void {
-    if (phone) window.open(`tel:${phone}`, '_self');
+    if (phone && phone !== 'N/A') window.open(`tel:${phone}`, '_self');
   }
 
   whatsappPlumber(phone?: string, name?: string): void {
-    if (!phone) return;
+    if (!phone || phone === 'N/A') return;
     const cleanPhone = phone.replace(/[^0-9]/g, '');
-    const msg = encodeURIComponent(`Hello ${name || 'Technician'}, dispatch message from AquaPro Central Hub.`);
+    const msg = encodeURIComponent(`Hello ${name || 'Technician'}, message from AquaPro Admin Hub.`);
     window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank');
   }
 
   assignJob(): void {
     const p = this.plumber();
-    this.router.navigate(['/plumbers'], { queryParams: { assignPlumberId: p?.id } });
+    if (!p) return;
+    if (p.currentJob || (p.performance?.activeJobs || 0) > 0) {
+      this.showToast('Plumber already has an active assigned job.');
+      return;
+    }
+    if (p.isBlacklisted || p.accountStatus === 'SUSPENDED' || p.accountStatus === 'BLOCKED') {
+      this.showToast('Cannot assign jobs while plumber is suspended or blacklisted.');
+      return;
+    }
+    this.router.navigate(['/plumbers'], { queryParams: { assignPlumberId: p.id } });
+  }
+
+  // --- Verification & Lifecycle Admin Actions ---
+  approveVerification(): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.actionLoading.set(true);
+    this.apiService
+      .updatePlumberVerification(p.id, { status: 'VERIFIED', reason: 'KYC approved by Admin' })
+      .subscribe({
+        next: () => {
+          this.actionLoading.set(false);
+          this.showToast('Plumber verification approved.');
+          this.loadProfile(p.id);
+        },
+        error: (err) => {
+          this.actionLoading.set(false);
+          this.showToast(err?.error?.message || 'Failed to approve verification.');
+        },
+      });
+  }
+
+  openActionModal(modal: 'REJECT_KYC' | 'REQUEST_DOCS' | 'SUSPEND' | 'BLACKLIST'): void {
+    this.actionReason = '';
+    this.activeModal.set(modal);
+  }
+
+  closeActionModal(): void {
+    this.activeModal.set('NONE');
+  }
+
+  submitActionModal(): void {
+    const p = this.plumber();
+    if (!p) return;
+    const modal = this.activeModal();
+    this.actionLoading.set(true);
+
+    if (modal === 'REJECT_KYC') {
+      this.apiService
+        .updatePlumberVerification(p.id, {
+          status: 'REJECTED',
+          reason: this.actionReason.trim() || 'Verification rejected by Admin',
+        })
+        .subscribe({
+          next: () => {
+            this.actionLoading.set(false);
+            this.closeActionModal();
+            this.showToast('Verification marked REJECTED.');
+            this.loadProfile(p.id);
+          },
+          error: (err) => {
+            this.actionLoading.set(false);
+            this.showToast(err?.error?.message || 'Action failed.');
+          },
+        });
+    } else if (modal === 'REQUEST_DOCS') {
+      const docs = this.requestedDocsInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      this.apiService
+        .updatePlumberVerification(p.id, {
+          status: 'DOCUMENT_REQUESTED',
+          reason: this.actionReason.trim() || 'Additional KYC documents requested',
+          requestedDocuments: docs,
+        })
+        .subscribe({
+          next: () => {
+            this.actionLoading.set(false);
+            this.closeActionModal();
+            this.showToast('Missing document request sent to plumber.');
+            this.loadProfile(p.id);
+          },
+          error: (err) => {
+            this.actionLoading.set(false);
+            this.showToast(err?.error?.message || 'Failed to request documents.');
+          },
+        });
+    } else if (modal === 'SUSPEND') {
+      const isCurrentlySuspended = p.accountStatus === 'SUSPENDED' || p.accountStatus === 'INACTIVE';
+      const nextStatus = isCurrentlySuspended ? 'ACTIVE' : 'SUSPENDED';
+      this.apiService
+        .updatePlumberAccountStatus(p.id, nextStatus, this.actionReason.trim() || undefined)
+        .subscribe({
+          next: () => {
+            this.actionLoading.set(false);
+            this.closeActionModal();
+            this.showToast(`Plumber account updated to ${nextStatus}.`);
+            this.loadProfile(p.id);
+          },
+          error: (err) => {
+            this.actionLoading.set(false);
+            this.showToast(err?.error?.message || 'Failed to update account status.');
+          },
+        });
+    } else if (modal === 'BLACKLIST') {
+      const nextBlacklist = !p.isBlacklisted;
+      this.apiService
+        .updatePlumberBlacklist(p.id, nextBlacklist, this.actionReason.trim() || undefined)
+        .subscribe({
+          next: () => {
+            this.actionLoading.set(false);
+            this.closeActionModal();
+            this.showToast(nextBlacklist ? 'Plumber blacklisted.' : 'Plumber removed from blacklist.');
+            this.loadProfile(p.id);
+          },
+          error: (err) => {
+            this.actionLoading.set(false);
+            this.showToast(err?.error?.message || 'Failed to update blacklist status.');
+          },
+        });
+    }
+  }
+
+  toggleDocumentVerified(doc: any): void {
+    const p = this.plumber();
+    if (!p || !doc?.id) return;
+    this.apiService.verifyPlumberDocument(p.id, doc.id, !doc.verified).subscribe({
+      next: () => {
+        this.showToast(`Document "${doc.docType}" marked ${!doc.verified ? 'VERIFIED' : 'UNVERIFIED'}.`);
+        this.loadProfile(p.id);
+      },
+      error: (err) => this.showToast(err?.error?.message || 'Could not update document status.'),
+    });
+  }
+
+  revealSensitiveDocs(): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.actionLoading.set(true);
+    this.apiService.getPlumberSensitiveInfo(p.id).subscribe({
+      next: (res) => {
+        this.actionLoading.set(false);
+        this.sensitiveInfo.set(res);
+        this.showToast('Sensitive KYC & bank details unlocked (access audited).');
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        this.showToast(err?.error?.message || 'Not authorized to view sensitive identity/bank info.');
+      },
+    });
+  }
+
+  viewAuthorizedLocation(): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.actionLoading.set(true);
+    this.apiService.getPlumberAuthorizedLocation(p.id).subscribe({
+      next: (res) => {
+        this.actionLoading.set(false);
+        this.authorizedLocation.set(res);
+        this.expandedSections.update((prev) => ({ ...prev, locationHistory: true }));
+        this.showToast('Authorized live GPS location loaded (access audited).');
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        this.showToast(err?.error?.message || 'Not authorized to access GPS telemetry.');
+      },
+    });
+  }
+
+  openExternalMap(lat?: number, lng?: number): void {
+    if (lat == null || lng == null) return;
+    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+  }
+
+  reviewLeave(leaveId: string, status: 'APPROVED' | 'REJECTED'): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.apiService.reviewPlumberLeave(leaveId, status).subscribe({
+      next: () => {
+        this.showToast(`Leave marked ${status}.`);
+        this.loadProfile(p.id);
+      },
+      error: (err) => this.showToast(err?.error?.message || 'Failed to review leave.'),
+    });
+  }
+
+  processPayout(): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.actionLoading.set(true);
+    this.apiService.processPlumberDailyPayout(p.id, p.bankDetails?.maskedAccountNumber || undefined).subscribe({
+      next: (res) => {
+        this.actionLoading.set(false);
+        this.showToast(res?.message || 'Payout processed.');
+        this.loadProfile(p.id);
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        this.showToast(err?.error?.message || 'Payout failed.');
+      },
+    });
+  }
+
+  saveAdminNotes(): void {
+    const p = this.plumber();
+    if (!p) return;
+    this.savingNotes.set(true);
+    this.apiService.updatePlumberNotes(p.id, this.adminNotesInput).subscribe({
+      next: () => {
+        this.savingNotes.set(false);
+        this.showToast('Admin notes saved to PostgreSQL.');
+        this.loadProfile(p.id);
+      },
+      error: (err) => {
+        this.savingNotes.set(false);
+        this.showToast(err?.error?.message || 'Failed to save admin notes.');
+      },
+    });
   }
 
   selectWorkFilter(filter: 'ALL' | 'COMPLETED' | 'IN_PROGRESS' | 'PENDING'): void {
@@ -118,33 +360,54 @@ export class PlumberProfileComponent implements OnInit {
     return jobs.filter((j) => !['COMPLETED', 'INSPECTED', 'CANCELLED'].includes(j.status));
   }
 
-  getCompletedJobs(): any[] {
+  getCompletedOrCancelledJobs(): any[] {
     const jobs: any[] = this.plumber()?.realJobs || [];
-    return jobs.filter((j) => j.status === 'COMPLETED' || j.status === 'INSPECTED');
+    return jobs.filter((j) => ['COMPLETED', 'INSPECTED', 'CANCELLED'].includes(j.status));
+  }
+
+  getInitials(name: string): string {
+    return (name || 'TP')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() || '')
+      .join('');
   }
 
   showToast(msg: string): void {
     this.toastMessage.set(msg);
-    setTimeout(() => this.toastMessage.set(null), 3000);
+    setTimeout(() => this.toastMessage.set(null), 3500);
   }
 
   private enrichPlumberProfile(data: any): any {
-    const lat = data.currentLatitude || 18.5580;
-    const lng = data.currentLongitude || 73.9210;
-    const distanceKm = this.calculateDistanceKm(this.officeLocation.latitude, this.officeLocation.longitude, lat, lng);
+    const hasCoords =
+      data.currentLatitude !== null &&
+      data.currentLatitude !== undefined &&
+      data.currentLongitude !== null &&
+      data.currentLongitude !== undefined;
+    const distanceKm = hasCoords
+      ? this.calculateDistanceKm(
+          this.officeLocation.latitude,
+          this.officeLocation.longitude,
+          Number(data.currentLatitude),
+          Number(data.currentLongitude),
+        )
+      : null;
 
     const rawJobs: any[] = [...(data.jobs || [])].sort(
-      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
     );
     const completedJobs = rawJobs.filter((j) => j.status === 'COMPLETED' || j.status === 'INSPECTED');
     const inProgressJobs = rawJobs.filter((j) => ['EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status));
-    const pendingJobs = rawJobs.filter((j) => ['ASSIGNED', 'ACCEPTED', 'PAUSED', 'WAITING_FOR_MATERIALS'].includes(j.status));
+    const pendingJobs = rawJobs.filter((j) => ['ASSIGNED', 'PAUSED', 'WAITING_FOR_MATERIALS'].includes(j.status));
+    const cancelledJobs = rawJobs.filter((j) => j.status === 'CANCELLED');
 
     this.todayWork.set({
       assigned: rawJobs.length,
       completed: completedJobs.length,
       inProgress: inProgressJobs.length,
       pending: pendingJobs.length,
+      cancelled: cancelledJobs.length,
     });
 
     const mappedJobs = rawJobs.map((j) => {
@@ -152,7 +415,7 @@ export class PlumberProfileComponent implements OnInit {
       const addr = c?.addresses?.[0];
       const fullAddr = addr
         ? [addr.addressLine, addr.area || c?.area, addr.city || c?.city].filter(Boolean).join(', ')
-        : `${c?.area || 'Pune'}, ${c?.city || 'Pune'}`;
+        : [c?.area, c?.city].filter(Boolean).join(', ') || 'Address not specified';
       return {
         id: j.id,
         jobNumber: j.jobNumber || j.id,
@@ -161,16 +424,18 @@ export class PlumberProfileComponent implements OnInit {
         customerPhone: c?.phone || 'N/A',
         address: fullAddr,
         status: j.status,
-        scheduledSlot: j.booking?.scheduledSlot || 'Standard Dispatch',
+        scheduledSlot: j.booking?.scheduledSlot || 'Standard',
+        scheduledDate: j.booking?.scheduledDate || null,
         createdAt: j.createdAt,
+        startTime: j.startTime,
         completionTime: j.completionTime,
-        qaStatus: j.inspections?.[0]?.status || null,
-        qaScore: j.inspections?.[0]?.scorePercent || null,
         amount: Number(j.earning?.netAmount || j.earning?.agreedAmount || j.booking?.estimatedCost || 0),
+        earningStatus: j.earning?.status || '—',
       };
     });
 
-    const primaryJob = mappedJobs.find((j) => !['COMPLETED', 'INSPECTED', 'CANCELLED'].includes(j.status)) || mappedJobs[0] || null;
+    const primaryJob =
+      mappedJobs.find((j) => !['COMPLETED', 'INSPECTED', 'CANCELLED'].includes(j.status)) || null;
 
     const realMaterials = (data.materialRequests || []).flatMap((mr: any) =>
       (mr.items || []).map((it: any) => ({
@@ -181,79 +446,67 @@ export class PlumberProfileComponent implements OnInit {
         quantity: it.quantity || 1,
         unit: it.material?.unit || 'pcs',
         status: mr.status || 'PENDING',
+        remarks: mr.remarks || '',
         createdAt: mr.createdAt,
-      }))
+      })),
     );
 
     return {
       ...data,
       name: data.fullName || 'Technician',
-      plumberId: data.plumberId || 'PLMB',
+      initials: this.getInitials(data.fullName || 'TP'),
+      plumberId: data.plumberId || data.id,
       phone: data.phone || 'N/A',
+      alternatePhone: data.alternatePhone || null,
       email: data.email || 'N/A',
-      avatarUrl: data.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=250',
-      availability: data.availability || 'AVAILABLE',
-      verificationStatus: data.verificationStatus || 'VERIFIED',
-      rating: data.rating || 5.0,
-      hourlyRate: data.hourlyRate || 250,
-      experienceYears: data.experienceYears || 3,
-      distanceFromOffice: `${distanceKm.toFixed(1)} km from Viman Nagar Central Office`,
+      avatarUrl: data.avatarUrl || '',
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      serviceAreas: Array.isArray(data.serviceAreas) ? data.serviceAreas : [],
+      availability: data.availability || 'OFFLINE',
+      verificationStatus: data.verificationStatus || 'PENDING',
+      accountStatus: data.accountStatus || (data.isBlacklisted ? 'BLACKLISTED' : data.user?.status || 'ACTIVE'),
+      isBlacklisted: Boolean(data.isBlacklisted),
+      rating: Number(data.rating || 0),
+      hourlyRate: Number(data.hourlyRate || 0),
+      experienceYears: Number(data.experienceYears || 0),
+      hasCoordinates: hasCoords,
+      distanceFromOffice:
+        distanceKm !== null ? `${distanceKm.toFixed(1)} km from Hub` : 'GPS not recorded yet',
       realJobs: mappedJobs,
       realMaterials,
-      currentJob: primaryJob
-        ? {
-            id: primaryJob.jobNumber,
-            service: primaryJob.service,
-            status: primaryJob.status,
-            scheduledSlot: primaryJob.scheduledSlot,
-            startTime: primaryJob.createdAt ? new Date(primaryJob.createdAt).toLocaleString() : '—',
-            customer: {
-              name: primaryJob.customerName,
-              phone: primaryJob.customerPhone,
-              address: primaryJob.address,
-              distanceFromPlumber: `${distanceKm.toFixed(1)} km`,
-            },
-            gpsUpdate: 'Live GPS Synced',
-          }
-        : null,
-      timeline: [
-        { time: '08:30 AM', title: 'Login & App Authentication', desc: 'Authenticated via Android Field App v2.4' },
-        { time: '08:45 AM', title: 'Physical Check-in at Viman Nagar Depot', desc: 'Tool kit & safety gear verified' },
-        { time: '09:00 AM', title: 'Switched to "Online & Available"', desc: 'Entered active dispatch pool' },
-        { time: '09:30 AM', title: 'Job Assigned: JOB-20261125-009', desc: 'Leakage inspection in Kalyani Nagar' },
-        { time: '09:40 AM', title: 'Started Travel to Site', desc: 'GPS tracking route initiated' },
-        { time: '09:55 AM', title: 'Reached Customer Location', desc: 'Geofence check-in confirmed' },
-        { time: '10:00 AM', title: 'Work Started', desc: 'Parts replaced: 1/2" brass ball valve' },
-        { time: '10:40 AM', title: 'Job Completed & Customer Signoff', desc: 'Digital signature & photo captured' },
-        { time: '11:00 AM', title: 'Job Assigned: JOB-20261125-012', desc: 'Drain unclogging in Clover Highlands' },
-        { time: '11:15 AM', title: 'Current Work Order In Progress', desc: 'Active at site right now' },
-      ],
-      personalInfo: {
-        dob: '14 May 1993',
-        bloodGroup: 'O+ Positive',
-        emergencyContact: 'Kavita Deshmukh (Wife) - +91 98220 99887',
-        languages: 'Marathi, Hindi, English',
-        address: 'Plot 45, Somnath Nagar, Wadgaon Sheri, Pune 411014',
+      currentJob: primaryJob,
+      documents: Array.isArray(data.documents) ? data.documents : [],
+      attendances: Array.isArray(data.attendances) ? data.attendances : [],
+      locationHistory: Array.isArray(data.locationHistory) ? data.locationHistory : [],
+      earningsList: Array.isArray(data.earnings) ? data.earnings : [],
+      payoutBatches: Array.isArray(data.payoutBatches) ? data.payoutBatches : [],
+      withdrawals: Array.isArray(data.withdrawals) ? data.withdrawals : [],
+      complaints: Array.isArray(data.complaints) ? data.complaints : [],
+      reviews: Array.isArray(data.reviews) ? data.reviews : [],
+      verificationHistory: Array.isArray(data.verificationHistory) ? data.verificationHistory : [],
+      performance: data.performance || {
+        totalAssignedJobs: rawJobs.length,
+        completedJobs: completedJobs.length,
+        cancelledJobs: cancelledJobs.length,
+        rejectedJobs: 0,
+        completionPercentage: null,
+        onTimeArrivalPercentage: null,
+        onTimeArrivalsCount: 0,
+        onTimeMeasuredJobs: 0,
+        averageRating: Number(data.rating || 0),
+        reviewCount: 0,
+        totalEarnings: 0,
+        complaintCount: Array.isArray(data.complaints) ? data.complaints.length : 0,
+        attendanceSummary: {
+          presentDays: 0,
+          leaveDays: 0,
+          approvedLeaveDays: 0,
+          rejectedLeaveDays: 0,
+          halfDays: 0,
+          absentDays: 0,
+          totalLoggedDays: 0,
+        },
       },
-      skills: [
-        'CPVC / UPVC Pipe Installation',
-        'High-Pressure Leak Detection',
-        'Bathroom Sanitary Fixtures',
-        'Drain Hydro-Jetting',
-        'Water Pump Motor Maintenance',
-      ],
-      documents: [
-        { name: 'Aadhaar Card (Verified)', status: 'VERIFIED', date: 'Jan 15, 2026' },
-        { name: 'Police Verification Clearance', status: 'VERIFIED', date: 'Jan 18, 2026' },
-        { name: 'Plumbing ITI Trade Certificate', status: 'VERIFIED', date: 'Jan 15, 2026' },
-        { name: 'Two-Wheeler Driving License', status: 'VERIFIED', date: 'Jan 20, 2026' },
-      ],
-      inventory: [
-        { itemCode: 'TOOL-KIT-01', item: 'Standard Plumbing Hand Kit', issued: 1, status: 'IN_USE' },
-        { itemCode: 'MAT-PIPE-02', item: '1" CPVC Pipe (3m length)', issued: 4, used: 2, returned: 2 },
-        { itemCode: 'MAT-VALVE-05', item: 'Brass Ball Valve 1/2"', issued: 3, used: 1, returned: 0 },
-        { itemCode: 'MAT-TAPE-01', item: 'Teflon Seal Tape (Set of 5)', issued: 5, used: 3, returned: 0 },
-      ],
     };
   }
 
@@ -263,21 +516,10 @@ export class PlumberProfileComponent implements OnInit {
     const dLon = (lon2 - lon1) * (Math.PI / 180);
     const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-      Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  }
-
-  private getMockPlumberProfile(): any {
-    return this.enrichPlumberProfile({
-      id: 'plm-1',
-      fullName: 'Rohit Deshmukh',
-      plumberId: 'PLM-2026-101',
-      phone: '+91 98765 43210',
-      email: 'rohit.deshmukh@aquapro.in',
-      availability: 'ON_JOB',
-      verificationStatus: 'VERIFIED',
-    });
+      Math.cos(lat1 * (Math.PI / 180)) *
+        Math.cos(lat2 * (Math.PI / 180)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 }

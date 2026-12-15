@@ -21,18 +21,24 @@
       <div class="datetime-pill">
         <span class="cal-icon">📅</span>
         <div class="date-info">
-          <strong>Today: {{ summary()?.systemStatus?.serverDate || 'Nov 25, 2026' }}</strong>
-          <small>Updated: {{ summary()?.systemStatus?.activeTime || '10:45 AM' }}</small>
+          <strong>{{ getSelectedPeriodPresetLabel() }}</strong>
+          <small>{{ getSelectedPeriodLabel() }} · Updated {{ summary()?.systemStatus?.activeTime || '—' }}</small>
         </div>
       </div>
 
-      <!-- Quick Date Range Selector -->
-      <div class="date-range-pills">
-        <button [class.active]="currentDateRange() === 'today'" (click)="setDateRange('today')">Today</button>
-        <button [class.active]="currentDateRange() === '7d'" (click)="setDateRange('7d')">7D</button>
-        <button [class.active]="currentDateRange() === '30d'" (click)="setDateRange('30d')">30D</button>
-        <button [class.active]="currentDateRange() === 'month'" (click)="setDateRange('month')">This Month</button>
-        <button class="calendar-btn" (click)="openCalendar()" title="Custom Date Range">🗓️</button>
+      <!-- Reporting Period Selector -->
+      <div class="reporting-period-control">
+        <label for="reportingPeriod">Reporting period</label>
+        <div class="reporting-period-input">
+          <select id="reportingPeriod" [value]="currentDateRange()" (change)="onReportingPeriodChange($event)">
+            <option value="today">Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="month">This Month</option>
+            <option value="custom">Custom Date Range</option>
+          </select>
+          <button class="calendar-btn" (click)="openCalendar()" title="Choose custom date range">🗓️</button>
+        </div>
       </div>
 
       <!-- Refresh & Export -->
@@ -48,9 +54,9 @@
     </div>
   </div>
 
-  <!-- ROW 2: TWO HORIZONTAL SCROLLABLE PANELS (Today's Enquiries & Today's Plumber Registrations) -->
+  <!-- ROW 2: TWO HORIZONTAL SCROLLABLE PANELS (Selected Reporting Period) -->
   <div class="dashboard-row top-panels-grid">
-    <!-- Panel A: Today's Enquiries - Customer Cards -->
+    <!-- Panel A: Selected-period enquiries - Customer Cards -->
     <div
       class="panel-card carousel-panel"
       (mouseenter)="enquiryScrollPaused.set(true)"
@@ -59,8 +65,8 @@
       <div class="panel-header">
         <div class="panel-title">
           <span class="icon">📩</span>
-          <h3>Today's Enquiries</h3>
-          <span class="badge badge-count">{{ summary()?.todayEnquiries?.length || 0 }}</span>
+          <h3>{{ getActivityPeriodLabel() }} Enquiries</h3>
+          <span class="badge badge-count">{{ summary()?.periodPerformance?.kpis?.enquiries || 0 }}</span>
         </div>
         <div class="panel-controls">
           <button class="nav-arrow" (click)="scrollEnquiries('prev')" title="Previous Customer">‹</button>
@@ -70,12 +76,12 @@
       </div>
 
       <div class="horizontal-scroll-container">
-        @if (summary()?.todayEnquiries?.length) {
+        @if (summary()?.periodEnquiries?.length) {
           <div
             class="cards-track"
             [style.transform]="'translateX(-' + (enquiryScrollIndex() * 50) + '%)'"
           >
-            @for (enquiry of summary()?.todayEnquiries; track enquiry.id) {
+            @for (enquiry of summary()?.periodEnquiries; track enquiry.id) {
               <div class="customer-enquiry-card">
                 <div class="card-top-row">
                   <div class="customer-info-left">
@@ -132,9 +138,11 @@
                   <button class="action-btn" (click)="createQuotation(enquiry)" title="Create Quotation">
                     📑 Quote
                   </button>
-                  <button class="action-btn btn-highlight" (click)="convertEnquiry(enquiry.id, enquiry.enquiryNumber)" title="Convert into Confirmed Booking">
+                  @if (enquiry.status === 'NEW' || enquiry.status === 'CONTACTED') {
+                    <button class="action-btn btn-highlight" (click)="convertEnquiry(enquiry.id, enquiry.enquiryNumber)" title="Convert into Confirmed Booking">
                     ⚡ Convert
-                  </button>
+                    </button>
+                  }
                 </div>
               </div>
             }
@@ -142,22 +150,22 @@
         } @else {
           <div class="empty-state-panel">
             <span class="empty-icon">📭</span>
-            <h4>No customer enquiries logged today</h4>
-            <p>New customer inquiries submitted via web portal or phone will appear here in real-time.</p>
+            <h4>No customer enquiries in this period</h4>
+            <p>Customer enquiries submitted during the selected reporting period will appear here.</p>
           </div>
         }
       </div>
 
-        @if ((summary()?.todayEnquiries?.length || 0) > 2) {
+        @if ((summary()?.periodEnquiries?.length || 0) > 2) {
         <div class="pagination-indicators">
-          @for (e of summary()?.todayEnquiries; track e.id; let idx = $index) {
+          @for (e of summary()?.periodEnquiries; track e.id; let idx = $index) {
             <span class="dot-indicator" [class.active]="idx === enquiryScrollIndex()"></span>
           }
         </div>
       }
     </div>
 
-    <!-- Panel B: Today's Plumber Registrations - Plumber Cards -->
+    <!-- Panel B: Selected-period plumber registrations - Plumber Cards -->
     <div
       class="panel-card carousel-panel"
       (mouseenter)="plumberScrollPaused.set(true)"
@@ -166,8 +174,8 @@
       <div class="panel-header">
         <div class="panel-title">
           <span class="icon">👷</span>
-          <h3>Today's Plumber Registrations</h3>
-          <span class="badge badge-count">{{ summary()?.todayPlumberRegistrations?.length || 0 }}</span>
+          <h3>{{ getActivityPeriodLabel() }} Plumber Registrations</h3>
+          <span class="badge badge-count">{{ summary()?.periodPerformance?.kpis?.newPlumbers || 0 }}</span>
         </div>
         <div class="panel-controls">
           <button class="nav-arrow" (click)="scrollPlumbers('prev')" title="Previous Plumber">‹</button>
@@ -177,12 +185,12 @@
       </div>
 
       <div class="horizontal-scroll-container">
-        @if (summary()?.todayPlumberRegistrations?.length) {
+        @if (summary()?.periodPlumberRegistrations?.length) {
           <div
             class="cards-track"
             [style.transform]="'translateX(-' + (plumberScrollIndex() * 50) + '%)'"
           >
-            @for (plumber of summary()?.todayPlumberRegistrations; track plumber.id) {
+            @for (plumber of summary()?.periodPlumberRegistrations; track plumber.id) {
               <div class="plumber-card">
                 <div class="card-top-row">
                   <div class="plumber-info-left">
@@ -247,15 +255,15 @@
         } @else {
           <div class="empty-state-panel">
             <span class="empty-icon">👷‍♂️</span>
-            <h4>No new plumber registrations today</h4>
-            <p>New technician signups and onboarding profiles will appear here for administrative verification.</p>
+            <h4>No plumber registrations in this period</h4>
+            <p>Technician signups created during the selected reporting period will appear here.</p>
           </div>
         }
       </div>
 
-      @if ((summary()?.todayPlumberRegistrations?.length || 0) > 2) {
+      @if ((summary()?.periodPlumberRegistrations?.length || 0) > 2) {
         <div class="pagination-indicators">
-          @for (p of summary()?.todayPlumberRegistrations; track p.id; let idx = $index) {
+          @for (p of summary()?.periodPlumberRegistrations; track p.id; let idx = $index) {
             <span class="dot-indicator" [class.active]="idx === plumberScrollIndex()"></span>
           }
         </div>
@@ -270,7 +278,7 @@
         <h2>Today's Business Statistics</h2>
         <span class="subtext">Real-time daily operational performance (Timestamps synced with Pune, India time)</span>
       </div>
-      <span class="badge badge-live">LIVE TODAY ONLY</span>
+      <span class="badge badge-live">LIVE TODAY · ACTIVE JOBS {{ summary()?.liveOperations?.activeJobs || 0 }}</span>
     </div>
 
     <div class="kpi-grid-six">
@@ -366,6 +374,67 @@
     </div>
   </div>
 
+  <!-- PERIOD PERFORMANCE: changes with the selected reporting period -->
+  @if (summary()?.periodPerformance; as performance) {
+    <div class="period-performance-section">
+      <div class="section-header">
+        <div class="title-wrap">
+          <h2>Period Performance</h2>
+          <span class="subtext">Database-backed performance for {{ performance.dateRange.label }}</span>
+        </div>
+        <span class="period-applied-badge">{{ getSelectedPeriodPresetLabel() }}</span>
+      </div>
+
+      <div class="period-kpi-grid">
+        <div class="period-kpi-card">
+          <span class="period-kpi-label">TOTAL BOOKINGS</span>
+          <strong>{{ performance.kpis.totalBookings }}</strong>
+          <small>{{ performance.comparison.totalBookings }}</small>
+        </div>
+        <div class="period-kpi-card">
+          <span class="period-kpi-label">REVENUE</span>
+          <strong>₹{{ performance.kpis.revenue | number:'1.0-0' }}</strong>
+          <small>{{ performance.comparison.revenue }}</small>
+        </div>
+        <div class="period-kpi-card">
+          <span class="period-kpi-label">COMPLETED JOBS</span>
+          <strong>{{ performance.kpis.completedJobs }}</strong>
+          <small>{{ performance.comparison.completedJobs }}</small>
+        </div>
+        <div class="period-kpi-card">
+          <span class="period-kpi-label">ENQUIRY → BOOKING</span>
+          <strong>{{ performance.kpis.conversionRate | number:'1.0-1' }}%</strong>
+          <small>{{ performance.comparison.conversionRate }}</small>
+        </div>
+      </div>
+
+      <div class="period-trend-grid">
+        @for (trend of [
+          { title: 'Revenue Trend', type: 'currency', data: performance.trends.revenue },
+          { title: 'Booking Trend', type: 'count', data: performance.trends.bookings },
+          { title: 'Job Completion Trend', type: 'count', data: performance.trends.completedJobs }
+        ]; track trend.title) {
+          <div class="period-trend-card">
+            <div class="trend-card-header">
+              <strong>{{ trend.title }}</strong>
+              <span>{{ trend.data.length }} days</span>
+            </div>
+            <div class="trend-chart" role="img" [attr.aria-label]="trend.title + ' for ' + performance.dateRange.label">
+              @for (point of trend.data; track $index) {
+                <div class="trend-column" [title]="point.label + ': ' + formatTrendValue(point.value, trend.type === 'currency' ? 'currency' : 'count')">
+                  <span class="trend-bar" [style.height.%]="getTrendBarHeight(point.value, trend.data)"></span>
+                  @if (trend.data.length <= 14 || $index % 5 === 0 || $index === trend.data.length - 1) {
+                    <small>{{ point.label }}</small>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
   <!-- ROW 4: FINANCIAL PERFORMANCE & LIVE PLUMBER TRACKING -->
   <div class="dashboard-row mid-grid">
     <!-- Financial Performance -->
@@ -382,7 +451,7 @@
         <div class="fin-card">
           <div class="fin-icon green">💰</div>
           <div class="fin-info">
-            <span class="label">Total Revenue</span>
+            <span class="label">Selected Period Revenue</span>
             <h4>₹{{ summary()?.financialKpis?.totalRevenue | number:'1.0-0' }}</h4>
             <span class="growth positive">{{ summary()?.financialKpis?.totalRevenueGrowth }}</span>
           </div>
@@ -391,7 +460,7 @@
         <div class="fin-card">
           <div class="fin-icon blue">💵</div>
           <div class="fin-info">
-            <span class="label">Today's Revenue</span>
+            <span class="label">Today's Live Revenue</span>
             <h4>₹{{ summary()?.financialKpis?.todayRevenue | number:'1.0-0' }}</h4>
             <span class="growth positive">{{ summary()?.financialKpis?.todayRevenueGrowth }}</span>
           </div>
@@ -627,6 +696,9 @@
             <label>End Date</label>
             <input type="date" [ngModel]="customEndDate()" (ngModelChange)="customEndDate.set($event)" />
           </div>
+          @if (customDateError()) {
+            <p class="date-range-error" role="alert">{{ customDateError() }}</p>
+          }
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline" (click)="closeCalendar()">Cancel</button>

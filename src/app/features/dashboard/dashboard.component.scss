@@ -1140,3 +1140,418 @@
     }
   }
 }
+
+/* Dashboard presentation layer. Data bindings and existing dashboard actions remain unchanged. */
+.dashboard-container {
+  max-width: 1680px;
+  margin: 0 auto;
+  color: var(--text-dark);
+
+  .welcome-bar {
+    gap: 1.5rem;
+    padding: clamp(1.25rem, 2.3vw, 2rem);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .welcome-text {
+    .title-row h1 {
+      letter-spacing: -0.035em;
+      font-size: clamp(1.45rem, 2.4vw, 2rem);
+    }
+
+    .tagline {
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+  }
+
+  .welcome-actions {
+    gap: 0.65rem;
+
+    .datetime-pill,
+    .date-range-pills,
+    .action-btn-group {
+      min-height: 42px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+    }
+
+    .datetime-pill { padding: 0.5rem 0.75rem; }
+
+    .date-range-pills {
+      padding: 0.25rem;
+
+      button {
+        min-height: 34px;
+        border-radius: 7px;
+        transition: background-color 0.18s ease, color 0.18s ease;
+
+        &:hover { background: var(--surface-tint); }
+        &.active { box-shadow: var(--shadow-sm); }
+      }
+    }
+
+    .action-btn-group {
+      padding: 0.25rem;
+      border: 0;
+      background: transparent;
+    }
+  }
+
+  .panel-card,
+  .kpi-card,
+  .fin-card,
+  .section-container {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow 0.2s var(--ease-standard), transform 0.2s var(--ease-standard), border-color 0.2s ease;
+
+    &:hover {
+      border-color: #cbd5e1;
+      box-shadow: var(--shadow-md);
+    }
+  }
+
+  .panel-card { overflow: hidden; }
+
+  .panel-header,
+  .section-header {
+    min-height: 58px;
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid var(--border-color);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  }
+
+  .panel-title h3,
+  .section-header h3 {
+    letter-spacing: -0.01em;
+  }
+
+  .view-all-link,
+  .view-tag {
+    font-weight: 700;
+    color: var(--primary-blue);
+    transition: color 0.18s ease;
+
+    &:hover { color: var(--royal-blue); }
+  }
+
+  .customer-enquiry-card,
+  .plumber-card,
+  .technician-floating-card,
+  .timeline-entry,
+  .action-item {
+    border: 1px solid var(--border-color);
+    box-shadow: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+
+    &:hover {
+      border-color: #bae6fd;
+      box-shadow: var(--shadow-sm);
+      transform: translateY(-2px);
+    }
+  }
+
+  .customer-enquiry-card,
+  .plumber-card { background: var(--surface); }
+
+  .kpi-card,
+  .fin-card {
+    padding: 1.1rem;
+
+    .kpi-number,
+    .fin-info strong { letter-spacing: -0.03em; }
+  }
+
+  .kpi-icon,
+  .fin-icon,
+  .action-icon {
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.04);
+  }
+
+  .inventory-table,
+  .table-responsive {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+
+  table {
+    th {
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      letter-spacing: 0.04em;
+    }
+
+    td { border-bottom-color: #f1f5f9; }
+    tbody tr { transition: background-color 0.16s ease; }
+    tbody tr:hover { background: #f8fafc; }
+  }
+
+  .btn,
+  .action-btn,
+  .nav-arrow {
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+  }
+
+  .btn-primary,
+  .btn-highlight,
+  .btn-approve {
+    box-shadow: 0 5px 12px rgba(2, 132, 199, 0.16);
+  }
+
+  .empty-state-panel,
+  .empty-state {
+    padding: 3rem 1.25rem;
+    color: var(--text-muted);
+  }
+
+  .toast-banner { box-shadow: var(--shadow-md); }
+}
+
+@media (max-width: 1100px) {
+  .dashboard-container {
+    .welcome-bar { align-items: flex-start; }
+    .welcome-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+    .top-panels-grid { grid-template-columns: 1fr; }
+  }
+}
+
+@media (max-width: 700px) {
+  .dashboard-container {
+    .welcome-bar { padding: 1rem; }
+    .welcome-actions {
+      .datetime-pill,
+      .date-range-pills,
+      .action-btn-group { width: 100%; }
+
+      .date-range-pills { justify-content: space-between; }
+      .date-range-pills button { flex: 1; }
+      .action-btn-group { display: grid; grid-template-columns: 1fr 1fr; }
+    }
+
+    .panel-header { align-items: flex-start; gap: 0.5rem; }
+    .panel-controls { flex-wrap: wrap; }
+    .kpi-grid-six,
+    .financial-cards-grid { grid-template-columns: 1fr !important; }
+    .activity-timeline-row { grid-template-columns: 1fr !important; }
+  }
+}
+
+/* Reporting-period control and database-backed performance section. */
+.dashboard-container {
+  .reporting-period-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 220px;
+
+    > label {
+      color: var(--text-muted);
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+  }
+
+  .reporting-period-input {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+
+    select {
+      min-width: 170px;
+      flex: 1;
+      height: 40px;
+      padding: 0 0.75rem;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text-dark);
+      font: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .calendar-btn {
+      width: 42px;
+      height: 40px;
+      flex: 0 0 42px;
+      border: 0;
+      border-left: 1px solid var(--border-color);
+      background: var(--surface-subtle);
+      color: var(--primary-blue);
+      cursor: pointer;
+    }
+  }
+
+  .period-performance-section {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+
+    .section-header {
+      margin: 0 0 1rem;
+      padding: 0.25rem 0 0.9rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+  }
+
+  .period-applied-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 0.72rem;
+    font-weight: 800;
+  }
+
+  .period-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.8rem;
+  }
+
+  .period-kpi-card {
+    display: flex;
+    min-height: 116px;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+
+    .period-kpi-label {
+      color: var(--text-muted);
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+
+    strong {
+      margin: 0.25rem 0;
+      color: var(--text-dark);
+      font-size: 1.6rem;
+      letter-spacing: -0.03em;
+    }
+
+    small {
+      min-height: 1.1rem;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      line-height: 1.35;
+    }
+  }
+
+  .period-trend-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.8rem;
+    margin-top: 0.8rem;
+  }
+
+  .period-trend-card {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .trend-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--text-dark);
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+  }
+
+  .trend-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.28rem;
+    height: 130px;
+    margin-top: 1rem;
+    padding: 0.75rem 0.25rem 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow-x: auto;
+  }
+
+  .trend-column {
+    display: flex;
+    min-width: 12px;
+    height: 100%;
+    flex: 1 0 12px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+
+    .trend-bar {
+      display: block;
+      width: 100%;
+      min-height: 0;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(180deg, var(--accent-blue) 0%, var(--primary-blue) 100%);
+      transition: height 0.25s var(--ease-standard);
+    }
+
+    small {
+      min-height: 0.75rem;
+      color: var(--text-muted);
+      font-size: 0.58rem;
+      white-space: nowrap;
+      transform: rotate(-38deg) translateY(0.35rem);
+      transform-origin: top center;
+    }
+  }
+
+  .date-range-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 900px) {
+  .dashboard-container {
+    .period-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .period-trend-grid { grid-template-columns: 1fr; }
+  }
+}
+
+@media (max-width: 700px) {
+  .dashboard-container {
+    .reporting-period-control { width: 100%; }
+    .period-kpi-grid { grid-template-columns: 1fr; }
+  }
+}

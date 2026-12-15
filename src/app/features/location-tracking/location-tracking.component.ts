@@ -79,14 +79,16 @@ export class LocationTrackingComponent implements OnInit, OnDestroy {
   loadFleet() {
     this.api.getPlumbers().subscribe({
       next: (res: any) => {
-        const list = (Array.isArray(res) ? res : (res?.items || [])).map((p: any, i: number) => {
-          const lat = Number(p.currentLatitude || 18.5679 + (i - 2) * 0.008);
-          const lng = Number(p.currentLongitude || 73.9143 + (i - 2) * 0.008);
+        const list = (Array.isArray(res) ? res : (res?.items || [])).map((p: any) => {
+          const hasGps = p.currentLatitude != null && p.currentLongitude != null;
+          const lat = hasGps ? Number(p.currentLatitude) : null;
+          const lng = hasGps ? Number(p.currentLongitude) : null;
           return {
             ...p,
             lat,
             lng,
-            distKm: this.haversine(lat, lng, 18.5679, 73.9143),
+            locationAvailable: hasGps,
+            distKm: hasGps && lat !== null && lng !== null ? this.haversine(lat, lng, 18.5679, 73.9143) : null,
           };
         });
         this.plumbers.set(list);

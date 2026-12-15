@@ -693,3 +693,231 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* Premium admin shell polish. Existing AquaPro colors are intentionally reused. */
+.app-layout {
+  background: var(--slate-bg);
+}
+
+.sidebar {
+  width: 272px;
+  box-shadow: 12px 0 32px rgba(15, 23, 42, 0.08);
+  transition: width 0.28s var(--ease-standard), transform 0.28s var(--ease-standard);
+
+  .sidebar-brand {
+    height: 78px;
+    padding: 0 1.35rem;
+    border-bottom-color: rgba(148, 163, 184, 0.16);
+
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      box-shadow: 0 8px 18px rgba(2, 132, 199, 0.28);
+    }
+
+    .brand-text h2 {
+      letter-spacing: -0.02em;
+    }
+  }
+
+  .sidebar-nav {
+    padding: 1.1rem 0.45rem;
+    scrollbar-width: thin;
+    scrollbar-color: #334155 transparent;
+
+    .sidebar-section-header {
+      padding: 1rem 0.8rem 0.45rem;
+      color: #64748b;
+    }
+
+    ul li {
+      margin: 0.18rem 0.35rem;
+
+      a {
+        min-height: 42px;
+        padding: 0.68rem 0.85rem;
+        border: 1px solid transparent;
+        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+
+        &:hover {
+          background-color: rgba(30, 41, 59, 0.82);
+          border-color: rgba(148, 163, 184, 0.12);
+          transform: translateX(2px);
+        }
+
+        &.active {
+          background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+          border-color: rgba(56, 189, 248, 0.28);
+          box-shadow: 0 6px 16px rgba(2, 132, 199, 0.24);
+        }
+
+        .nav-icon {
+          width: 24px;
+          text-align: center;
+          line-height: 1;
+        }
+      }
+    }
+  }
+
+  .sidebar-footer {
+    padding: 0.85rem 1rem 1rem;
+    border-top-color: rgba(148, 163, 184, 0.16);
+
+    .collapse-btn {
+      min-height: 38px;
+      border-color: #334155;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+
+      &:hover {
+        border-color: #475569;
+      }
+    }
+  }
+}
+
+.sidebar-collapsed .sidebar {
+  width: 78px;
+
+  .sidebar-nav ul li a {
+    padding: 0.68rem 0;
+  }
+}
+
+.top-header {
+  height: 78px;
+  padding: 0 clamp(1rem, 2.5vw, 2.5rem);
+  box-shadow: var(--shadow-sm);
+
+  .header-left {
+    min-width: 0;
+
+    .search-box {
+      width: min(440px, 42vw);
+
+      input {
+        height: 42px;
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+
+        &:focus {
+          border-color: var(--primary-blue);
+          box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.1);
+        }
+      }
+    }
+  }
+
+  .header-right {
+    gap: 0.75rem;
+
+    .status-indicator,
+    .db-indicator {
+      padding: 0.5rem 0.7rem;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+    }
+
+    .btn-create {
+      min-height: 42px;
+      border-radius: 10px;
+      box-shadow: 0 6px 14px rgba(2, 132, 199, 0.2);
+    }
+
+    .header-icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+
+      &:hover {
+        background: var(--surface-subtle);
+        border-color: #cbd5e1;
+        transform: translateY(-1px);
+      }
+    }
+
+    .user-profile-wrapper .user-profile {
+      min-height: 48px;
+      padding: 0.35rem 0.65rem;
+      border: 1px solid transparent;
+
+      &:hover {
+        border-color: var(--border-color);
+      }
+    }
+  }
+}
+
+.page-content {
+  padding: clamp(1rem, 2.5vw, 2.25rem);
+  background: var(--slate-bg);
+}
+
+.search-dropdown-menu,
+.notification-dropdown,
+.profile-dropdown-menu {
+  box-shadow: var(--shadow-lg) !important;
+  animation: admin-pop-in 0.18s var(--ease-standard);
+}
+
+@keyframes admin-pop-in {
+  from { opacity: 0; transform: translateY(-5px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 1180px) {
+  .top-header .header-right .status-indicator,
+  .top-header .header-right .db-indicator {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .sidebar {
+    width: 272px;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .top-header {
+    height: 68px;
+    padding: 0 1rem;
+
+    .header-left {
+      flex: 1;
+      gap: 0.75rem;
+
+      .search-box { width: min(440px, 100%); }
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .top-header {
+    gap: 0.5rem;
+
+    .header-right {
+      gap: 0.35rem;
+
+      .btn-create {
+        width: 42px;
+        padding: 0;
+        justify-content: center;
+
+        .create-label { display: none; }
+      }
+
+      .user-profile-wrapper .user-profile {
+        padding: 0;
+        border: 0;
+
+        .user-info,
+        .dropdown-caret { display: none; }
+      }
+    }
+  }
+
+  .page-content { padding: 1rem 0.75rem; }
+}

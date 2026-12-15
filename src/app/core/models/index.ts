@@ -139,6 +139,37 @@ export interface DashboardSummary {
     todayCompletedJobs: number;
     todayCancelledBookings: number;
   };
+  liveOperations: {
+    activeJobs: number;
+  };
+  periodPerformance: {
+    dateRange: {
+      preset: string;
+      startDate: string;
+      endDate: string;
+      label: string;
+    };
+    kpis: {
+      totalBookings: number;
+      revenue: number;
+      completedJobs: number;
+      conversionRate: number;
+      enquiries: number;
+      newCustomers: number;
+      newPlumbers: number;
+    };
+    comparison: {
+      totalBookings: string;
+      revenue: string;
+      completedJobs: string;
+      conversionRate: string;
+    };
+    trends: {
+      revenue: { label: string; value: number }[];
+      bookings: { label: string; value: number }[];
+      completedJobs: { label: string; value: number }[];
+    };
+  };
   financialKpis: {
     totalRevenue: number;
     totalRevenueGrowth: string;
@@ -152,6 +183,8 @@ export interface DashboardSummary {
   };
   todayEnquiries: Enquiry[];
   todayPlumberRegistrations: any[];
+  periodEnquiries: Enquiry[];
+  periodPlumberRegistrations: any[];
   liveTracking: {
     activeCount: number;
     selectedPlumber: {
@@ -162,7 +195,7 @@ export interface DashboardSummary {
       locationText: string;
       updatedAgo: string;
       photo?: string;
-    };
+    } | null;
     plumberPins: any[];
   };
   inventoryAlerts: any[];

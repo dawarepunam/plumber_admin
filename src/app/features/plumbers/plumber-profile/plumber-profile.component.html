@@ -17,54 +17,170 @@
   @if (isLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
-      <span>Loading technician profile and live telemetry...</span>
+      <span>Loading technician profile from PostgreSQL...</span>
     </div>
-  } @else if (plumber()) {
-    <!-- 1. PROFILE HEADER -->
+  } @else if (loadError()) {
+    <div class="error-banner-card">
+      <strong>⚠️ {{ loadError() }}</strong>
+      <a routerLink="/plumbers" class="btn btn-outline">Return to Directory</a>
+    </div>
+  } @else if (plumber(); as p) {
+    <!-- 1. PROFILE HEADER & ADMIN ACTION BAR -->
     <div class="plumber-hero-card">
       <div class="hero-main-left">
-        <img
-          [src]="plumber()?.avatarUrl"
-          alt="Technician Photograph"
-          class="plumber-hero-avatar"
-        />
+        @if (p.avatarUrl) {
+          <img [src]="p.avatarUrl" [alt]="p.name" class="plumber-hero-avatar" />
+        } @else {
+          <div class="plumber-hero-initials">{{ p.initials }}</div>
+        }
         <div class="plumber-meta-stack">
           <div class="name-status-row">
-            <h2>{{ plumber()?.name }}</h2>
-            <code class="id-tag">{{ plumber()?.plumberId }}</code>
+            <h2>{{ p.name }}</h2>
+            <code class="id-tag">{{ p.plumberId }}</code>
             <span
               class="badge-availability"
-              [class.available]="plumber()?.availability === 'AVAILABLE'"
-              [class.on-job]="plumber()?.availability === 'ON_JOB'"
-              [class.offline]="plumber()?.availability === 'OFFLINE'"
+              [class.available]="p.availability === 'AVAILABLE'"
+              [class.on-job]="p.availability === 'ON_JOB'"
+              [class.offline]="p.availability === 'OFFLINE' || p.availability === 'ON_LEAVE'"
             >
-              ● {{ plumber()?.availability }}
+              ● {{ p.availability }}
             </span>
-            <span class="badge-verification verified">✓ {{ plumber()?.verificationStatus }}</span>
+            <span
+              class="badge-verification"
+              [class.verified]="p.verificationStatus === 'VERIFIED'"
+              [class.pending]="p.verificationStatus === 'PENDING'"
+              [class.doc-req]="p.verificationStatus === 'DOCUMENT_REQUESTED'"
+              [class.rejected]="p.verificationStatus === 'REJECTED'"
+            >
+              KYC: {{ p.verificationStatus }}
+            </span>
+            @if (p.isBlacklisted) {
+              <span class="badge-danger-pill">BLACKLISTED</span>
+            } @else if (p.accountStatus !== 'ACTIVE') {
+              <span class="badge-danger-pill">{{ p.accountStatus }}</span>
+            }
           </div>
 
           <div class="contact-details-row">
-            <span>📞 {{ plumber()?.phone }}</span>
-            <span>📧 {{ plumber()?.email }}</span>
-            <span>⭐ Rating: <strong>{{ plumber()?.rating }} / 5.0</strong></span>
-            <span>💼 Base Rate: ₹{{ plumber()?.hourlyRate }}/hr</span>
-            <span class="distance-chip">📍 {{ plumber()?.distanceFromOffice }}</span>
+            <span>📞 {{ p.phone }}</span>
+            @if (p.alternatePhone) {
+              <span>📱 Alt: {{ p.alternatePhone }}</span>
+            }
+            <span>📧 {{ p.email }}</span>
+            <span>⭐ {{ p.performance.averageRating | number:'1.1-2' }} / 5.0 ({{ p.performance.reviewCount }} reviews)</span>
+            <span>🛠️ {{ p.experienceYears }} yrs exp</span>
+            <span class="distance-chip">📍 {{ p.distanceFromOffice }}</span>
           </div>
         </div>
       </div>
 
-      <!-- Quick Action Buttons (Plumber Profile is managed by Plumber in App) -->
-      <div class="hero-actions">
-        <button class="btn btn-call" (click)="callPlumber(plumber()?.phone)">📞 Call</button>
-        <button class="btn btn-wa" (click)="whatsappPlumber(plumber()?.phone, plumber()?.name)">💬 WhatsApp</button>
-        <button class="btn btn-primary" (click)="assignJob()">+ Assign Job</button>
+      <div class="hero-actions-wrap">
+        <div class="hero-actions">
+          <button class="btn btn-call" (click)="callPlumber(p.phone)">📞 Call</button>
+          <button class="btn btn-wa" (click)="whatsappPlumber(p.phone, p.name)">💬 WhatsApp</button>
+          @if (p.currentJob || p.performance.activeJobs > 0) {
+            <span
+              class="btn btn-assigned-disabled"
+              aria-disabled="true"
+              title="Plumber already has an active assigned job"
+            >
+              Assigned
+            </span>
+          } @else {
+            <button class="btn btn-primary" [disabled]="p.isBlacklisted || p.accountStatus === 'SUSPENDED' || p.accountStatus === 'BLOCKED'" (click)="assignJob()">
+              + Assign Job
+            </button>
+          }
+          <button class="btn btn-outline-sm" [disabled]="actionLoading()" (click)="viewAuthorizedLocation()">
+            📍 View Authorized Location
+          </button>
+        </div>
+
+        <div class="admin-control-row">
+          @if (p.verificationStatus !== 'VERIFIED') {
+            <button class="btn-ctrl approve" [disabled]="actionLoading()" (click)="approveVerification()">
+              ✓ Approve Verification
+            </button>
+          }
+          <button class="btn-ctrl warn" [disabled]="actionLoading()" (click)="openActionModal('REQUEST_DOCS')">
+            📄 Request Docs
+          </button>
+          @if (p.verificationStatus !== 'REJECTED') {
+            <button class="btn-ctrl danger" [disabled]="actionLoading()" (click)="openActionModal('REJECT_KYC')">
+              ✕ Reject KYC
+            </button>
+          }
+          <button
+            class="btn-ctrl"
+            [class.approve]="p.accountStatus === 'SUSPENDED' || p.accountStatus === 'INACTIVE'"
+            [class.warn]="p.accountStatus === 'ACTIVE'"
+            [disabled]="actionLoading()"
+            (click)="openActionModal('SUSPEND')"
+          >
+            {{ p.accountStatus === 'SUSPENDED' || p.accountStatus === 'INACTIVE' ? '▶ Activate Account' : '⏸ Suspend Plumber' }}
+          </button>
+          <button
+            class="btn-ctrl"
+            [class.approve]="p.isBlacklisted"
+            [class.danger]="!p.isBlacklisted"
+            [disabled]="actionLoading()"
+            (click)="openActionModal('BLACKLIST')"
+          >
+            {{ p.isBlacklisted ? '🔓 Remove Blacklist' : '⛔ Blacklist' }}
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- 2. TODAY'S WORK (Clickable Cards to Filter & Sort Jobs) -->
+    <!-- 2. DATABASE PERFORMANCE METRICS CARD (NO FABRICATED NUMBERS) -->
+    <div class="info-card">
+      <div class="card-header">
+        <div class="header-title">
+          <span class="icon">📊</span>
+          <h3>Verified Performance & Attendance Summary (PostgreSQL)</h3>
+        </div>
+        <span class="date-tag">Calculated from live DB records</span>
+      </div>
+      <div class="perf-metrics-grid">
+        <div class="perf-tile">
+          <span class="perf-label">Completed Jobs</span>
+          <strong class="perf-val text-green">{{ p.performance.completedJobs }}</strong>
+          <small>of {{ p.performance.totalAssignedJobs }} assigned ({{ p.performance.completionPercentage !== null ? p.performance.completionPercentage + '%' : 'N/A' }})</small>
+        </div>
+        <div class="perf-tile">
+          <span class="perf-label">Rejected Jobs</span>
+          <strong class="perf-val text-orange">{{ p.performance.rejectedJobs }}</strong>
+          <small>Cancelled: {{ p.performance.cancelledJobs }}</small>
+        </div>
+        <div class="perf-tile">
+          <span class="perf-label">On-Time Arrival</span>
+          <strong class="perf-val text-blue">
+            {{ p.performance.onTimeArrivalPercentage !== null ? p.performance.onTimeArrivalPercentage + '%' : 'N/A' }}
+          </strong>
+          <small>{{ p.performance.onTimeArrivalsCount }} / {{ p.performance.onTimeMeasuredJobs }} arrival logs</small>
+        </div>
+        <div class="perf-tile">
+          <span class="perf-label">Average Rating</span>
+          <strong class="perf-val text-dark">⭐ {{ p.performance.averageRating | number:'1.1-2' }}</strong>
+          <small>{{ p.performance.reviewCount }} customer review(s)</small>
+        </div>
+        <div class="perf-tile">
+          <span class="perf-label">Total Earnings</span>
+          <strong class="perf-val text-green">₹{{ p.performance.totalEarnings | number:'1.0-0' }}</strong>
+          <small>Tips: ₹{{ p.performance.totalTips }} • QA: ₹{{ p.performance.totalQaBonus }}</small>
+        </div>
+        <div class="perf-tile">
+          <span class="perf-label">Attendance Summary</span>
+          <strong class="perf-val text-dark">{{ p.performance.attendanceSummary.presentDays }} Present</strong>
+          <small>Leaves: {{ p.performance.attendanceSummary.approvedLeaveDays }} appr / {{ p.performance.attendanceSummary.leaveDays }} pend</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. WORK ORDER QUEUE FILTER STRIP -->
     <div class="today-work-indicators-strip">
       <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'ALL' ? '#f8fafc' : 'transparent'" (click)="selectWorkFilter('ALL')">
-        <span class="label">Total Assigned</span>
+        <span class="label">Total Jobs</span>
         <strong class="val text-dark">{{ todayWork().assigned }}</strong>
         <small>All Work Orders</small>
       </div>
@@ -72,7 +188,7 @@
       <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'COMPLETED' ? '#f0fdf4' : 'transparent'" (click)="selectWorkFilter('COMPLETED')">
         <span class="label">Completed</span>
         <strong class="val text-green">{{ todayWork().completed }}</strong>
-        <small>Jobs Done ✓</small>
+        <small>Done ✓</small>
       </div>
       <div class="divider"></div>
       <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'IN_PROGRESS' ? '#eff6ff' : 'transparent'" (click)="selectWorkFilter('IN_PROGRESS')">
@@ -82,228 +198,261 @@
       </div>
       <div class="divider"></div>
       <div class="work-indicator-cell" style="cursor:pointer;" [style.background]="activeWorkFilter() === 'PENDING' ? '#fff7ed' : 'transparent'" (click)="selectWorkFilter('PENDING')">
-        <span class="label">Pending / Assigned</span>
+        <span class="label">Assigned / Queued</span>
         <strong class="val text-orange">{{ todayWork().pending }}</strong>
-        <small>Queued Slots</small>
+        <small>Pending Completion</small>
       </div>
     </div>
 
-    <!-- 3. CURRENT JOB & LIVE GPS MAP (Two-Column Layout) -->
+    <!-- 4. CURRENT JOB & AUTHORIZED LOCATION CARD -->
     <div class="two-column-job-map-grid">
-      <!-- Left: Current Job Details -->
       <div class="info-card">
         <div class="card-header">
           <div class="header-title">
             <span class="icon">⚡</span>
-            <h3>Active Work Order & Customer Details</h3>
+            <h3>Current Active Work Order</h3>
           </div>
-          <span class="badge-active-job">ON DUTY</span>
+          @if (p.currentJob) {
+            <span class="badge-active-job">{{ p.currentJob.status }}</span>
+          } @else {
+            <span class="date-tag">Idle / Available</span>
+          }
         </div>
 
-        <div class="job-details-body">
-          <div class="job-meta-item">
-            <span class="meta-label">Work Order ID:</span>
-            <span class="meta-val"><code>{{ plumber()?.currentJob?.id }}</code></span>
+        @if (p.currentJob; as cj) {
+          <div class="job-details-body">
+            <div class="job-meta-item">
+              <span class="meta-label">Work Order ID:</span>
+              <span class="meta-val"><code>{{ cj.jobNumber }}</code></span>
+            </div>
+            <div class="job-meta-item">
+              <span class="meta-label">Service Type:</span>
+              <span class="meta-val"><strong>{{ cj.service }}</strong></span>
+            </div>
+            <div class="job-meta-item">
+              <span class="meta-label">Customer:</span>
+              <span class="meta-val">{{ cj.customerName }} (📞 {{ cj.customerPhone }})</span>
+            </div>
+            <div class="job-meta-item full-width">
+              <span class="meta-label">Customer Address:</span>
+              <span class="meta-val">📍 {{ cj.address }}</span>
+            </div>
+            <div class="job-meta-item">
+              <span class="meta-label">Scheduled Slot:</span>
+              <span class="meta-val">{{ cj.scheduledSlot }}</span>
+            </div>
+            <div class="job-meta-item">
+              <span class="meta-label">Agreed / Net Payout:</span>
+              <span class="meta-val text-green">₹{{ cj.amount | number:'1.0-0' }}</span>
+            </div>
           </div>
-
-          <div class="job-meta-item">
-            <span class="meta-label">Service Type:</span>
-            <span class="meta-val"><strong>{{ plumber()?.currentJob?.service }}</strong></span>
-          </div>
-
-          <div class="job-meta-item">
-            <span class="meta-label">Customer Name:</span>
-            <span class="meta-val">{{ plumber()?.currentJob?.customer?.name }}</span>
-          </div>
-
-          <div class="job-meta-item">
-            <span class="meta-label">Customer Contact:</span>
-            <span class="meta-val">📞 {{ plumber()?.currentJob?.customer?.phone }}</span>
-          </div>
-
-          <div class="job-meta-item full-width">
-            <span class="meta-label">Service Site Address:</span>
-            <span class="meta-val">📍 {{ plumber()?.currentJob?.customer?.address }}</span>
-          </div>
-
-          <div class="job-meta-item">
-            <span class="meta-label">Scheduled Slot:</span>
-            <span class="meta-val">{{ plumber()?.currentJob?.scheduledSlot }}</span>
-          </div>
-
-          <div class="job-meta-item">
-            <span class="meta-label">Work Started:</span>
-            <span class="meta-val text-green">{{ plumber()?.currentJob?.startTime }}</span>
-          </div>
-        </div>
+        } @else {
+          <div class="empty-card-msg">No active job currently assigned to this technician.</div>
+        }
       </div>
 
-      <!-- Right: Live GPS Map (Integrated map visualization) -->
-      <div class="info-card map-card">
+      <div class="info-card">
         <div class="card-header">
           <div class="header-title">
             <span class="icon">📍</span>
-            <h3>Technician & Customer GPS Telemetry</h3>
+            <h3>Authorized GPS & Service Coverage</h3>
           </div>
-          <span class="gps-status-badge">🟢 Live GPS Online</span>
+          <button class="btn-table-action" (click)="viewAuthorizedLocation()">
+            Refresh GPS (Audited)
+          </button>
         </div>
 
-        <div class="map-view-box">
-          <div class="map-graphic">
-            <!-- Central Office Reference Marker -->
-            <div class="map-marker office-marker" title="AquaPro Central Office, Viman Nagar">
-              🏢 HQ (Viman Nagar)
-            </div>
-
-            <!-- Plumber Marker Pin -->
-            <div class="map-marker plumber-pin" title="Technician Live Location">
-              📍 <strong>{{ plumber()?.name }}</strong>
-            </div>
-
-            <!-- Customer Destination Marker Pin -->
-            <div class="map-marker customer-pin" title="Customer Site Destination">
-              🎯 Customer Site (Sunita Joshi)
-            </div>
-
-            <div class="route-line"></div>
+        <div class="job-details-body">
+          <div class="job-meta-item full-width">
+            <span class="meta-label">Service Areas Covered:</span>
+            <span class="meta-val">{{ p.serviceAreas.length ? p.serviceAreas.join(', ') : 'No service areas configured' }}</span>
           </div>
-
-          <div class="map-footer-telemetry">
-            <div>
-              <span>Distance to Site: <strong>{{ plumber()?.currentJob?.customer?.distanceFromPlumber }}</strong></span>
-              <span>• Distance to Viman Nagar HQ: <strong>{{ plumber()?.distanceFromOffice }}</strong></span>
-            </div>
-            <small>{{ plumber()?.currentJob?.gpsUpdate }}</small>
+          <div class="job-meta-item">
+            <span class="meta-label">Latest Coordinates:</span>
+            @if (authorizedLocation(); as loc) {
+              <span class="meta-val">
+                {{ loc.currentLatitude !== null ? (loc.currentLatitude + ', ' + loc.currentLongitude) : 'No GPS coordinates recorded' }}
+              </span>
+            } @else {
+              <span class="meta-val">{{ p.hasCoordinates ? 'Coordinates available (click View Authorized Location)' : 'No GPS coordinates recorded yet' }}</span>
+            }
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 4. TODAY'S ACTIVITY TIMELINE -->
-    <div class="info-card timeline-card">
-      <div class="card-header">
-        <div class="header-title">
-          <span class="icon">🕒</span>
-          <h3>Today's Shift Activity & Dispatch Timeline</h3>
-        </div>
-        <span class="date-tag">Today, Nov 25, 2026</span>
-      </div>
-
-      <div class="timeline-horizontal-scroll">
-        <div class="timeline-steps">
-          @for (step of plumber()?.timeline; track $index) {
-            <div class="timeline-step">
-              <div class="step-time">{{ step.time }}</div>
-              <div class="step-dot"></div>
-              <div class="step-content">
-                <strong>{{ step.title }}</strong>
-                <p>{{ step.desc }}</p>
-              </div>
+          <div class="job-meta-item">
+            <span class="meta-label">Last GPS Ping:</span>
+            <span class="meta-val">{{ p.locationUpdatedAt ? (p.locationUpdatedAt | date:'medium') : 'Never synced' }}</span>
+          </div>
+          @if (authorizedLocation()?.currentLatitude && authorizedLocation()?.currentLongitude) {
+            <div class="job-meta-item full-width">
+              <button class="btn btn-outline-sm" (click)="openExternalMap(authorizedLocation()?.currentLatitude, authorizedLocation()?.currentLongitude)">
+                🗺️ Open Coordinates in Maps
+              </button>
             </div>
           }
         </div>
       </div>
     </div>
 
-    <!-- 5. EXPANDABLE PROFILE SECTIONS (Clean Accordion Sections - NOT Horizontal Tabs) -->
+    <!-- 5. EXPANDABLE PROFILE ACCORDION SECTIONS -->
     <div class="accordion-container">
-      <!-- Section 1: Personal Information -->
+      <!-- Section 1: Overview & Personal Information -->
       <div class="accordion-item" [class.open]="expandedSections()['personal']">
         <div class="accordion-header" (click)="toggleSection('personal')">
           <div class="acc-title">
             <span class="acc-icon">👤</span>
-            <h4>1. Personal Information</h4>
+            <h4>1. Overview & Personal Details</h4>
           </div>
           <span class="chevron">{{ expandedSections()['personal'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['personal']) {
           <div class="accordion-body">
             <div class="details-two-col">
-              <div class="detail-cell">
-                <span class="d-label">Full Name:</span>
-                <span class="d-val">{{ plumber()?.name }}</span>
-              </div>
-              <div class="detail-cell">
-                <span class="d-label">Date of Birth:</span>
-                <span class="d-val">{{ plumber()?.personalInfo?.dob }}</span>
-              </div>
-              <div class="detail-cell">
-                <span class="d-label">Blood Group:</span>
-                <span class="d-val">{{ plumber()?.personalInfo?.bloodGroup }}</span>
-              </div>
-              <div class="detail-cell">
-                <span class="d-label">Languages Known:</span>
-                <span class="d-val">{{ plumber()?.personalInfo?.languages }}</span>
-              </div>
-              <div class="detail-cell full-width">
-                <span class="d-label">Residential Address:</span>
-                <span class="d-val">{{ plumber()?.personalInfo?.address }}</span>
-              </div>
-              <div class="detail-cell full-width">
-                <span class="d-label">Emergency Contact:</span>
-                <span class="d-val">{{ plumber()?.personalInfo?.emergencyContact }}</span>
-              </div>
+              <div class="detail-cell"><span class="d-label">Full Name:</span><span class="d-val">{{ p.name }}</span></div>
+              <div class="detail-cell"><span class="d-label">Plumber Code:</span><span class="d-val"><code>{{ p.plumberId }}</code></span></div>
+              <div class="detail-cell"><span class="d-label">Mobile Number:</span><span class="d-val">{{ p.phone }}</span></div>
+              <div class="detail-cell"><span class="d-label">Email Address:</span><span class="d-val">{{ p.email }}</span></div>
+              <div class="detail-cell"><span class="d-label">Account Status:</span><span class="d-val"><strong>{{ p.accountStatus }}</strong></span></div>
+              <div class="detail-cell"><span class="d-label">Joined On:</span><span class="d-val">{{ p.createdAt | date:'mediumDate' }}</span></div>
+              <div class="detail-cell"><span class="d-label">Hourly Rate:</span><span class="d-val">₹{{ p.hourlyRate | number:'1.0-0' }}/hr</span></div>
+              <div class="detail-cell"><span class="d-label">Linked User ID:</span><span class="d-val">{{ p.user?.id || 'Not linked' }}</span></div>
             </div>
           </div>
         }
       </div>
 
-      <!-- Section 2: Skills & Experience -->
+      <!-- Section 2: Skills, Experience & Service Areas -->
       <div class="accordion-item" [class.open]="expandedSections()['skills']">
         <div class="accordion-header" (click)="toggleSection('skills')">
           <div class="acc-title">
             <span class="acc-icon">🛠️</span>
-            <h4>2. Skills & Field Experience</h4>
-            <span class="acc-badge">{{ plumber()?.experienceYears }}+ Years Experience</span>
+            <h4>2. Skills, Experience & Service Areas</h4>
+            <span class="acc-badge">{{ p.experienceYears }} Years Experience</span>
           </div>
           <span class="chevron">{{ expandedSections()['skills'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['skills']) {
           <div class="accordion-body">
-            <div class="skills-tag-cloud">
-              @for (skill of plumber()?.skills; track skill) {
-                <span class="skill-tag">✓ {{ skill }}</span>
-              }
+            <div style="margin-bottom:10px;">
+              <strong style="font-size:12px; color:#475569;">Verified Skills:</strong>
+              <div class="skills-tag-cloud" style="margin-top:6px;">
+                @for (skill of p.skills; track skill) {
+                  <span class="skill-tag">✓ {{ skill }}</span>
+                }
+                @if (!p.skills.length) {
+                  <span style="color:#64748b; font-size:12px;">No skills recorded yet.</span>
+                }
+              </div>
+            </div>
+            <div>
+              <strong style="font-size:12px; color:#475569;">Assigned Service Areas:</strong>
+              <div class="skills-tag-cloud" style="margin-top:6px;">
+                @for (area of p.serviceAreas; track area) {
+                  <span class="skill-tag" style="background:#f0fdf4; color:#166534;">📍 {{ area }}</span>
+                }
+                @if (!p.serviceAreas.length) {
+                  <span style="color:#64748b; font-size:12px;">No service areas assigned.</span>
+                }
+              </div>
             </div>
           </div>
         }
       </div>
 
-      <!-- Section 3: Documents & Verification -->
+      <!-- Section 3: KYC Documents, Bank Protection & Verification History -->
       <div class="accordion-item" [class.open]="expandedSections()['documents']">
         <div class="accordion-header" (click)="toggleSection('documents')">
           <div class="acc-title">
             <span class="acc-icon">📑</span>
-            <h4>3. KYC Documents & Verification Status</h4>
-            <span class="acc-badge verified">All Verified</span>
+            <h4>3. Protected KYC Documents, Bank Details & Verification History</h4>
+            <span class="acc-badge">{{ p.documents.length }} Docs</span>
           </div>
           <span class="chevron">{{ expandedSections()['documents'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['documents']) {
           <div class="accordion-body">
-            <table class="compact-acc-table">
+            @if (p.documentRequest) {
+              <div class="doc-request-banner">
+                <strong>📄 Active Document Request:</strong>
+                {{ (p.documentRequest.requestedDocuments || []).join(', ') }} — {{ p.documentRequest.reason }}
+                <small>({{ p.documentRequest.requestedAt | date:'short' }})</small>
+              </div>
+            }
+
+            <div class="protected-bank-bar">
+              <div>
+                <strong>🏦 Payout Bank / UPI (Protected):</strong>
+                @if (sensitiveInfo()?.bankDetails; as fullBank) {
+                  <span>Holder: {{ fullBank.accountHolder }} • Acct: <code>{{ fullBank.accountNumber || '—' }}</code> • IFSC: {{ fullBank.ifscCode || '—' }} • UPI: {{ fullBank.upiId || '—' }}</span>
+                } @else if (p.bankDetails; as maskedBank) {
+                  <span>Holder: {{ maskedBank.accountHolder }} • Acct: <code>{{ maskedBank.maskedAccountNumber || 'Not set' }}</code> • IFSC: {{ maskedBank.ifscCode || '—' }} • UPI: {{ maskedBank.upiId || '—' }}</span>
+                } @else {
+                  <span style="color:#64748b;">No bank details submitted yet.</span>
+                }
+              </div>
+              @if (!sensitiveInfo()) {
+                <button class="btn-table-action" (click)="revealSensitiveDocs()">🔓 Reveal Full KYC / Bank (Audited)</button>
+              }
+            </div>
+
+            <table class="compact-acc-table" style="margin-top:10px;">
               <thead>
                 <tr>
                   <th>Document Type</th>
-                  <th>Verification Status</th>
-                  <th>Verified Date</th>
+                  <th>Uploaded On</th>
+                  <th>Document URL</th>
+                  <th>Verified</th>
                   <th class="text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
-                @for (doc of plumber()?.documents; track doc.name) {
+                @for (doc of p.documents; track doc.id) {
                   <tr>
-                    <td><strong>{{ doc.name }}</strong></td>
-                    <td><span class="status-pill success">{{ doc.status }}</span></td>
-                    <td>{{ doc.date }}</td>
-                    <td class="text-right"><button class="btn-table-action">View Doc 👁️</button></td>
+                    <td><strong>{{ doc.docType }}</strong></td>
+                    <td>{{ doc.uploadedAt | date:'mediumDate' }}</td>
+                    <td>
+                      @if (sensitiveInfo()) {
+                        @for (sdoc of sensitiveInfo()!.documents; track sdoc.id) {
+                          @if (sdoc.id === doc.id) {
+                            <a [href]="sdoc.documentUrl" target="_blank" style="color:#0284c7; font-size:12px;">Open Protected File ↗</a>
+                          }
+                        }
+                      } @else {
+                        <span style="color:#64748b; font-size:12px;">{{ doc.hasDocument ? 'Protected (Click Reveal above)' : 'No file URL' }}</span>
+                      }
+                    </td>
+                    <td>
+                      <span class="status-pill" [class.success]="doc.verified" [class.queued]="!doc.verified">
+                        {{ doc.verified ? 'VERIFIED' : 'PENDING' }}
+                      </span>
+                    </td>
+                    <td class="text-right">
+                      <button class="btn-table-action" (click)="toggleDocumentVerified(doc)">
+                        {{ doc.verified ? 'Mark Unverified' : '✓ Verify Doc' }}
+                      </button>
+                    </td>
                   </tr>
+                }
+                @if (!p.documents.length) {
+                  <tr><td colspan="5" style="text-align:center; color:#64748b; padding:12px;">No KYC documents uploaded yet.</td></tr>
                 }
               </tbody>
             </table>
+
+            <h5 style="margin:14px 0 6px; font-size:12px; color:#334155;">Verification & Admin Audit History</h5>
+            <div class="log-stream">
+              @for (log of p.verificationHistory; track log.id) {
+                <div class="log-item">
+                  <span class="log-time">{{ log.createdAt | date:'short' }}</span>
+                  <span class="log-text">
+                    <strong>{{ log.action }}</strong>
+                    @if (log.user) { by {{ log.user.firstName }} {{ log.user.lastName }} ({{ log.user.role }}) }
+                    @if (log.details?.reason) { — {{ log.details.reason }} }
+                  </span>
+                </div>
+              }
+              @if (!p.verificationHistory.length) {
+                <div style="color:#64748b; font-size:12px;">No verification or admin audit events recorded yet.</div>
+              }
+            </div>
           </div>
         }
       </div>
@@ -313,11 +462,10 @@
         <div class="accordion-header" (click)="toggleSection('currentJobs')">
           <div class="acc-title">
             <span class="acc-icon">📅</span>
-            <h4>4. Current & Upcoming Jobs Queue</h4>
+            <h4>4. Current & Upcoming Jobs ({{ getActiveAndPendingJobs().length }})</h4>
           </div>
           <span class="chevron">{{ expandedSections()['currentJobs'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['currentJobs']) {
           <div class="accordion-body">
             <table class="compact-acc-table">
@@ -326,7 +474,8 @@
                   <th>Job ID</th>
                   <th>Customer</th>
                   <th>Service</th>
-                  <th>Customer Address</th>
+                  <th>Address</th>
+                  <th>Slot</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -337,13 +486,12 @@
                     <td><strong>{{ j.customerName }}</strong><br /><small>📞 {{ j.customerPhone }}</small></td>
                     <td>{{ j.service }}</td>
                     <td>{{ j.address }}</td>
+                    <td>{{ j.scheduledSlot }}</td>
                     <td><span class="status-pill in-progress">{{ j.status }}</span></td>
                   </tr>
                 }
                 @if (!getActiveAndPendingJobs().length) {
-                  <tr>
-                    <td colspan="5" style="text-align:center; color:#64748b; padding:14px;">No active or pending jobs right now.</td>
-                  </tr>
+                  <tr><td colspan="6" style="text-align:center; color:#64748b; padding:12px;">No active or upcoming jobs.</td></tr>
                 }
               </tbody>
             </table>
@@ -351,16 +499,15 @@
         }
       </div>
 
-      <!-- Section 5: Completed Job History -->
+      <!-- Section 5: Completed & Cancelled Job History -->
       <div class="accordion-item" [class.open]="expandedSections()['jobHistory']">
         <div class="accordion-header" (click)="toggleSection('jobHistory')">
           <div class="acc-title">
             <span class="acc-icon">✅</span>
-            <h4>5. Completed Job History ({{ getCompletedJobs().length }})</h4>
+            <h4>5. Completed & Cancelled Job History ({{ getCompletedOrCancelledJobs().length }})</h4>
           </div>
           <span class="chevron">{{ expandedSections()['jobHistory'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['jobHistory']) {
           <div class="accordion-body">
             <table class="compact-acc-table">
@@ -368,31 +515,25 @@
                 <tr>
                   <th>Job ID</th>
                   <th>Customer</th>
-                  <th>Service Done</th>
-                  <th>Completed On</th>
-                  <th>QA Status</th>
+                  <th>Service</th>
+                  <th>Completed / Updated</th>
+                  <th>Status</th>
                   <th>Payout</th>
                 </tr>
               </thead>
               <tbody>
-                @for (cj of getCompletedJobs(); track cj.id) {
+                @for (cj of getCompletedOrCancelledJobs(); track cj.id) {
                   <tr>
                     <td><code>{{ cj.jobNumber }}</code></td>
                     <td><strong>{{ cj.customerName }}</strong><br /><small>📞 {{ cj.customerPhone }}</small></td>
                     <td>{{ cj.service }}</td>
                     <td>{{ (cj.completionTime || cj.createdAt) | date:'medium' }}</td>
-                    <td>
-                      <span class="status-pill success">
-                        {{ cj.qaStatus ? (cj.qaStatus + ' (' + (cj.qaScore || 100) + '%)') : 'COMPLETED ✓' }}
-                      </span>
-                    </td>
-                    <td><strong>₹{{ cj.amount | number:'1.0-0' }}</strong></td>
+                    <td><span class="status-pill" [class.success]="cj.status !== 'CANCELLED'">{{ cj.status }}</span></td>
+                    <td><strong>₹{{ cj.amount | number:'1.0-0' }}</strong> ({{ cj.earningStatus }})</td>
                   </tr>
                 }
-                @if (!getCompletedJobs().length) {
-                  <tr>
-                    <td colspan="6" style="text-align:center; color:#64748b; padding:14px;">No completed jobs logged yet.</td>
-                  </tr>
+                @if (!getCompletedOrCancelledJobs().length) {
+                  <tr><td colspan="6" style="text-align:center; color:#64748b; padding:12px;">No completed or cancelled jobs recorded yet.</td></tr>
                 }
               </tbody>
             </table>
@@ -400,91 +541,198 @@
         }
       </div>
 
-      <!-- Section 6: Attendance History -->
+      <!-- Section 6: Location History -->
+      <div class="accordion-item" [class.open]="expandedSections()['locationHistory']">
+        <div class="accordion-header" (click)="toggleSection('locationHistory')">
+          <div class="acc-title">
+            <span class="acc-icon">🧭</span>
+            <h4>6. Location History ({{ p.locationHistory.length }} Pings)</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['locationHistory'] ? '▲' : '▼' }}</span>
+        </div>
+        @if (expandedSections()['locationHistory']) {
+          <div class="accordion-body">
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Latitude</th>
+                  <th>Longitude</th>
+                  <th>Speed</th>
+                  <th class="text-right">Map</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (loc of (authorizedLocation()?.history || p.locationHistory); track loc.id) {
+                  <tr>
+                    <td>{{ loc.timestamp | date:'medium' }}</td>
+                    <td>{{ loc.latitude }}</td>
+                    <td>{{ loc.longitude }}</td>
+                    <td>{{ loc.speed !== null && loc.speed !== undefined ? (loc.speed + ' km/h') : '—' }}</td>
+                    <td class="text-right">
+                      <button class="btn-table-action" (click)="openExternalMap(loc.latitude, loc.longitude)">Map ↗</button>
+                    </td>
+                  </tr>
+                }
+                @if (!p.locationHistory.length) {
+                  <tr><td colspan="5" style="text-align:center; color:#64748b; padding:12px;">No GPS location pings recorded yet.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 7: Attendance & Leave Records -->
       <div class="accordion-item" [class.open]="expandedSections()['attendance']">
         <div class="accordion-header" (click)="toggleSection('attendance')">
           <div class="acc-title">
             <span class="acc-icon">🕒</span>
-            <h4>6. Attendance & Physical Depot Check-in History</h4>
+            <h4>7. Attendance & Leave Records ({{ p.attendances.length }})</h4>
           </div>
           <span class="chevron">{{ expandedSections()['attendance'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['attendance']) {
           <div class="accordion-body">
             <table class="compact-acc-table">
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Check-In Time</th>
-                  <th>Depot Location</th>
-                  <th>Check-Out Time</th>
+                  <th>Check-In</th>
+                  <th>Check-Out</th>
                   <th>Status</th>
+                  <th class="text-right">Leave Review</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>Nov 25, 2026 (Today)</td>
-                  <td>08:45 AM</td>
-                  <td>AquaPro Depot, Viman Nagar</td>
-                  <td>Active Shift</td>
-                  <td><span class="status-pill success">PRESENT</span></td>
-                </tr>
-                <tr>
-                  <td>Nov 24, 2026</td>
-                  <td>08:30 AM</td>
-                  <td>AquaPro Depot, Viman Nagar</td>
-                  <td>07:15 PM</td>
-                  <td><span class="status-pill success">PRESENT</span></td>
-                </tr>
+                @for (att of p.attendances; track att.id) {
+                  <tr>
+                    <td>{{ att.date | date:'mediumDate' }}</td>
+                    <td>{{ att.checkIn ? (att.checkIn | date:'shortTime') : '—' }}</td>
+                    <td>{{ att.checkOut ? (att.checkOut | date:'shortTime') : '—' }}</td>
+                    <td>
+                      <span class="status-pill" [class.success]="att.status === 'PRESENT' || att.status === 'LEAVE_APPROVED'" [class.queued]="att.status === 'LEAVE'">
+                        {{ att.status }}
+                      </span>
+                    </td>
+                    <td class="text-right">
+                      @if (att.status === 'LEAVE') {
+                        <button class="btn-table-action" (click)="reviewLeave(att.id, 'APPROVED')" style="margin-right:4px;">Approve</button>
+                        <button class="btn-table-action" (click)="reviewLeave(att.id, 'REJECTED')">Reject</button>
+                      } @else {
+                        <span style="color:#94a3b8; font-size:11px;">—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+                @if (!p.attendances.length) {
+                  <tr><td colspan="5" style="text-align:center; color:#64748b; padding:12px;">No attendance or leave records yet.</td></tr>
+                }
               </tbody>
             </table>
           </div>
         }
       </div>
 
-      <!-- Section 7: Inventory Issued / Used / Returned -->
+      <!-- Section 8: Earnings & Payout History -->
+      <div class="accordion-item" [class.open]="expandedSections()['earnings']">
+        <div class="accordion-header" (click)="toggleSection('earnings')">
+          <div class="acc-title">
+            <span class="acc-icon">💰</span>
+            <h4>8. Earnings & Payout History ({{ p.earningsList.length }} Jobs / {{ p.payoutBatches.length + p.withdrawals.length }} Payouts)</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['earnings'] ? '▲' : '▼' }}</span>
+        </div>
+        @if (expandedSections()['earnings']) {
+          <div class="accordion-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <strong>Total Verified Earnings: ₹{{ p.performance.totalEarnings | number:'1.0-0' }}</strong>
+              <button class="btn-table-action" [disabled]="actionLoading()" (click)="processPayout()">
+                💸 Process Available Daily Payout
+              </button>
+            </div>
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Agreed</th>
+                  <th>Adjustment</th>
+                  <th>Net</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (e of p.earningsList; track e.id) {
+                  <tr>
+                    <td><code>{{ e.job?.jobNumber || e.jobId }}</code></td>
+                    <td>₹{{ e.agreedAmount | number:'1.0-0' }}</td>
+                    <td>₹{{ e.adjustmentAmount | number:'1.0-0' }}</td>
+                    <td><strong>₹{{ e.netAmount | number:'1.0-0' }}</strong></td>
+                    <td><span class="status-pill" [class.success]="e.status === 'PAID'">{{ e.status }}</span></td>
+                  </tr>
+                }
+                @if (!p.earningsList.length) {
+                  <tr><td colspan="5" style="text-align:center; color:#64748b; padding:12px;">No job earning records yet.</td></tr>
+                }
+              </tbody>
+            </table>
+
+            @if (p.payoutBatches.length || p.withdrawals.length) {
+              <h5 style="margin:12px 0 6px; font-size:12px; color:#334155;">Payout & Withdrawal Ledger</h5>
+              <div class="log-stream">
+                @for (b of p.payoutBatches; track b.id) {
+                  <div class="log-item">
+                    <span class="log-time">{{ b.createdAt | date:'short' }}</span>
+                    <span class="log-text"><strong>Batch {{ b.batchNumber }}</strong> — ₹{{ b.totalAmount }} ({{ b.status }})</span>
+                  </div>
+                }
+                @for (w of p.withdrawals; track w.id) {
+                  <div class="log-item">
+                    <span class="log-time">{{ w.createdAt | date:'short' }}</span>
+                    <span class="log-text"><strong>{{ w.id }}</strong> — ₹{{ w.amount }} to {{ w.bankAccountMask }} ({{ w.txnRef }})</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Section 9: Material Requests -->
       <div class="accordion-item" [class.open]="expandedSections()['inventory']">
         <div class="accordion-header" (click)="toggleSection('inventory')">
           <div class="acc-title">
             <span class="acc-icon">📦</span>
-            <h4>7. Inventory Issued / Used / Returned (Tool Ledger)</h4>
+            <h4>9. Material Requests ({{ p.realMaterials.length }})</h4>
           </div>
           <span class="chevron">{{ expandedSections()['inventory'] ? '▲' : '▼' }}</span>
         </div>
-
         @if (expandedSections()['inventory']) {
           <div class="accordion-body">
             <table class="compact-acc-table">
               <thead>
                 <tr>
-                  <th>Item Code</th>
-                  <th>Material Name</th>
+                  <th>Request #</th>
+                  <th>Item</th>
                   <th>Qty</th>
-                  <th>Job ID</th>
+                  <th>Job</th>
                   <th>Date</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                @for (inv of plumber()?.realMaterials; track $index) {
+                @for (inv of p.realMaterials; track $index) {
                   <tr>
-                    <td><code>{{ inv.itemCode }}</code></td>
-                    <td><strong>{{ inv.name }}</strong></td>
+                    <td><code>{{ inv.requestNumber }}</code></td>
+                    <td><strong>{{ inv.name }}</strong> ({{ inv.itemCode }})</td>
                     <td>{{ inv.quantity }} {{ inv.unit }}</td>
                     <td><code>{{ inv.jobNumber }}</code></td>
                     <td>{{ inv.createdAt | date:'short' }}</td>
-                    <td>
-                      <span class="status-pill" [class.success]="inv.status === 'FULFILLED'">
-                        {{ inv.status }}
-                      </span>
-                    </td>
+                    <td><span class="status-pill" [class.success]="inv.status === 'FULFILLED' || inv.status === 'APPROVED'">{{ inv.status }}</span></td>
                   </tr>
                 }
-                @if (!plumber()?.realMaterials?.length) {
-                  <tr>
-                    <td colspan="6" style="text-align:center; color:#64748b; padding:14px;">No inventory materials issued or requested yet.</td>
-                  </tr>
+                @if (!p.realMaterials.length) {
+                  <tr><td colspan="6" style="text-align:center; color:#64748b; padding:12px;">No material requests logged yet.</td></tr>
                 }
               </tbody>
             </table>
@@ -492,35 +740,121 @@
         }
       </div>
 
-      <!-- Section 8: Activity History -->
-      <div class="accordion-item" [class.open]="expandedSections()['activityHistory']">
-        <div class="accordion-header" (click)="toggleSection('activityHistory')">
+      <!-- Section 10: Customer Ratings, Feedback & Complaints -->
+      <div class="accordion-item" [class.open]="expandedSections()['reviewsComplaints']">
+        <div class="accordion-header" (click)="toggleSection('reviewsComplaints')">
           <div class="acc-title">
-            <span class="acc-icon">📜</span>
-            <h4>8. Complete Activity & Shift History Logs</h4>
+            <span class="acc-icon">⭐</span>
+            <h4>10. Ratings, Customer Feedback & Complaints ({{ p.reviews.length }} reviews • {{ p.complaints.length }} complaints)</h4>
           </div>
-          <span class="chevron">{{ expandedSections()['activityHistory'] ? '▲' : '▼' }}</span>
+          <span class="chevron">{{ expandedSections()['reviewsComplaints'] ? '▲' : '▼' }}</span>
         </div>
-
-        @if (expandedSections()['activityHistory']) {
+        @if (expandedSections()['reviewsComplaints']) {
           <div class="accordion-body">
-            <p class="history-subtext">Detailed immutable audit log for technician actions, logins, and job events.</p>
-            <div class="log-stream">
-              <div class="log-item">
-                <span class="log-time">Nov 25, 08:30 AM</span>
-                <span class="log-text">App login verified via IMEI + OTP authentication</span>
-              </div>
-              <div class="log-item">
-                <span class="log-time">Nov 25, 08:45 AM</span>
-                <span class="log-text">Depot physical fingerprint check-in logged at Viman Nagar Hub</span>
-              </div>
-              <div class="log-item">
-                <span class="log-time">Nov 25, 09:30 AM</span>
-                <span class="log-text">Auto-assigned JOB-20261125-009 via Smart Dispatch Engine</span>
-              </div>
+            <h5 style="margin:0 0 6px; font-size:12px; color:#334155;">Customer Ratings & Feedback</h5>
+            <div class="log-stream" style="margin-bottom:12px;">
+              @for (rev of p.reviews; track rev.id) {
+                <div class="log-item">
+                  <span class="log-time">⭐ {{ rev.plumberRating || rev.serviceRating }}/5</span>
+                  <span class="log-text"><strong>{{ rev.customerName }}</strong>: "{{ rev.comment }}" <small>({{ rev.createdAt | date:'short' }})</small></span>
+                </div>
+              }
+              @if (!p.reviews.length) {
+                <div style="color:#64748b; font-size:12px;">No customer ratings submitted yet.</div>
+              }
+            </div>
+
+            <h5 style="margin:0 0 6px; font-size:12px; color:#334155;">Complaints Linked to Technician</h5>
+            <table class="compact-acc-table">
+              <thead>
+                <tr>
+                  <th>Complaint #</th>
+                  <th>Customer</th>
+                  <th>Subject</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (cmp of p.complaints; track cmp.id) {
+                  <tr>
+                    <td><code>{{ cmp.complaintNumber }}</code></td>
+                    <td>{{ cmp.customer?.fullName || '—' }}</td>
+                    <td><strong>{{ cmp.subject }}</strong><br /><small>{{ cmp.description }}</small></td>
+                    <td>{{ cmp.priority }}</td>
+                    <td><span class="status-pill" [class.success]="cmp.status === 'RESOLVED' || cmp.status === 'CLOSED'">{{ cmp.status }}</span></td>
+                  </tr>
+                }
+                @if (!p.complaints.length) {
+                  <tr><td colspan="5" style="text-align:center; color:#64748b; padding:12px;">No complaints recorded for this plumber.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <!-- Section 11: Admin Internal Notes -->
+      <div class="accordion-item" [class.open]="expandedSections()['adminNotes']">
+        <div class="accordion-header" (click)="toggleSection('adminNotes')">
+          <div class="acc-title">
+            <span class="acc-icon">📝</span>
+            <h4>11. Admin Notes (Saved to PostgreSQL)</h4>
+          </div>
+          <span class="chevron">{{ expandedSections()['adminNotes'] ? '▲' : '▼' }}</span>
+        </div>
+        @if (expandedSections()['adminNotes']) {
+          <div class="accordion-body">
+            <textarea
+              [(ngModel)]="adminNotesInput"
+              rows="3"
+              placeholder="Write administrative verification, field performance, or disciplinary notes..."
+              style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;"
+            ></textarea>
+            <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+              <button class="btn btn-primary" [disabled]="savingNotes()" (click)="saveAdminNotes()">
+                {{ savingNotes() ? 'Saving...' : 'Save Admin Notes' }}
+              </button>
             </div>
           </div>
         }
+      </div>
+    </div>
+  }
+
+  <!-- ADMIN ACTION REASON MODAL -->
+  @if (activeModal() !== 'NONE') {
+    <div class="modal-backdrop" (click)="closeActionModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>
+            @switch (activeModal()) {
+              @case ('REJECT_KYC') { Reject Plumber Verification }
+              @case ('REQUEST_DOCS') { Request Missing KYC Documents }
+              @case ('SUSPEND') { {{ plumber()?.accountStatus === 'SUSPENDED' || plumber()?.accountStatus === 'INACTIVE' ? 'Activate Plumber Account' : 'Suspend Plumber Account' }} }
+              @case ('BLACKLIST') { {{ plumber()?.isBlacklisted ? 'Remove Plumber from Blacklist' : 'Blacklist Plumber' }} }
+            }
+          </h3>
+          <button class="close-btn" (click)="closeActionModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          @if (activeModal() === 'REQUEST_DOCS') {
+            <div class="form-group">
+              <label>Requested Documents (comma-separated)</label>
+              <input type="text" [(ngModel)]="requestedDocsInput" />
+            </div>
+          }
+          <div class="form-group">
+            <label>Reason / Remarks (logged in Audit Log)</label>
+            <textarea [(ngModel)]="actionReason" rows="3" placeholder="Enter reason for this administrative action..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" (click)="closeActionModal()">Cancel</button>
+          <button class="btn btn-primary" [disabled]="actionLoading()" (click)="submitActionModal()">
+            {{ actionLoading() ? 'Saving...' : 'Confirm Action' }}
+          </button>
+        </div>
       </div>
     </div>
   }

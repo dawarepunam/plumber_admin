@@ -109,19 +109,100 @@ export class ApiService {
   }
 
   // Plumbers
-  getPlumbers(params?: { search?: string; availability?: string }): Observable<Plumber[]> {
+  getPlumbers(params?: {
+    search?: string;
+    availability?: string;
+    verificationStatus?: string;
+    accountStatus?: string;
+    serviceArea?: string;
+    skill?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+  }): Observable<Plumber[]> {
     let httpParams = new HttpParams();
     if (params?.search) httpParams = httpParams.set('search', params.search);
-    if (params?.availability) httpParams = httpParams.set('availability', params.availability);
+    if (params?.availability && params.availability !== 'ALL') httpParams = httpParams.set('availability', params.availability);
+    if (params?.verificationStatus && params.verificationStatus !== 'ALL') httpParams = httpParams.set('verificationStatus', params.verificationStatus);
+    if (params?.accountStatus && params.accountStatus !== 'ALL') httpParams = httpParams.set('accountStatus', params.accountStatus);
+    if (params?.serviceArea && params.serviceArea !== 'ALL') httpParams = httpParams.set('serviceArea', params.serviceArea);
+    if (params?.skill && params.skill !== 'ALL') httpParams = httpParams.set('skill', params.skill);
+    if (params?.sortBy) httpParams = httpParams.set('sortBy', params.sortBy);
+    if (params?.sortOrder) httpParams = httpParams.set('sortOrder', params.sortOrder);
     return this.http.get<Plumber[]>(`${this.baseUrl}/plumbers`, { params: httpParams });
   }
 
-  getPlumberById(id: string): Observable<Plumber> {
-    return this.http.get<Plumber>(`${this.baseUrl}/plumbers/${id}`);
+  getPlumbersPaginated(params?: {
+    search?: string;
+    availability?: string;
+    verificationStatus?: string;
+    accountStatus?: string;
+    serviceArea?: string;
+    skill?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Observable<any> {
+    let httpParams = new HttpParams().set('paginated', 'true');
+    if (params?.search) httpParams = httpParams.set('search', params.search);
+    if (params?.availability && params.availability !== 'ALL') httpParams = httpParams.set('availability', params.availability);
+    if (params?.verificationStatus && params.verificationStatus !== 'ALL') httpParams = httpParams.set('verificationStatus', params.verificationStatus);
+    if (params?.accountStatus && params.accountStatus !== 'ALL') httpParams = httpParams.set('accountStatus', params.accountStatus);
+    if (params?.serviceArea && params.serviceArea !== 'ALL') httpParams = httpParams.set('serviceArea', params.serviceArea);
+    if (params?.skill && params.skill !== 'ALL') httpParams = httpParams.set('skill', params.skill);
+    if (params?.sortBy) httpParams = httpParams.set('sortBy', params.sortBy);
+    if (params?.sortOrder) httpParams = httpParams.set('sortOrder', params.sortOrder);
+    if (params?.page) httpParams = httpParams.set('page', String(params.page));
+    if (params?.limit) httpParams = httpParams.set('limit', String(params.limit));
+    return this.http.get<any>(`${this.baseUrl}/plumbers`, { params: httpParams });
   }
 
-  updatePlumberVerification(id: string, status: string): Observable<any> {
-    return this.http.patch(`${this.baseUrl}/plumbers/${id}/verification`, { status });
+  getPlumberById(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/plumbers/${id}`);
+  }
+
+  getPlumberPerformance(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/plumbers/${id}/performance`);
+  }
+
+  getPlumberDocuments(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/plumbers/${id}/documents`);
+  }
+
+  getPlumberSensitiveInfo(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/plumbers/${id}/sensitive-info`);
+  }
+
+  getPlumberAuthorizedLocation(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/plumbers/${id}/location`);
+  }
+
+  updatePlumberVerification(
+    id: string,
+    payload: string | { status: string; reason?: string; requestedDocuments?: string[] },
+  ): Observable<any> {
+    const body = typeof payload === 'string' ? { status: payload } : payload;
+    return this.http.patch(`${this.baseUrl}/plumbers/${id}/verification`, body);
+  }
+
+  verifyPlumberDocument(plumberId: string, docId: string, verified: boolean, remarks?: string): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/plumbers/${plumberId}/documents/${docId}/verify`, { verified, remarks });
+  }
+
+  updatePlumberAccountStatus(id: string, status: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE', reason?: string): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/plumbers/${id}/account-status`, { status, reason });
+  }
+
+  updatePlumberBlacklist(id: string, isBlacklisted: boolean, reason?: string): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/plumbers/${id}/blacklist`, { isBlacklisted, reason });
+  }
+
+  updatePlumberNotes(id: string, internalNotes: string): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/plumbers/${id}/notes`, { internalNotes });
+  }
+
+  processPlumberDailyPayout(id: string, bankAccountMask?: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/plumbers/${id}/payouts/process-daily`, { bankAccountMask });
   }
 
   // Enquiries
@@ -211,14 +292,48 @@ export class ApiService {
     return this.http.get<any>(`${this.baseUrl}/jobs/${id}`);
   }
 
+  getDispatchQueue(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/jobs/dispatch/queue`);
+  }
+
+  getDispatchCandidates(
+    jobId: string,
+    params?: {
+      search?: string;
+      maxDistanceKm?: number | null;
+      onlyAvailable?: boolean;
+      onlyVerified?: boolean;
+      skill?: string;
+      serviceArea?: string;
+    },
+  ): Observable<any> {
+    let httpParams = new HttpParams();
+    if (params?.search) httpParams = httpParams.set('search', params.search);
+    if (params?.maxDistanceKm !== null && params?.maxDistanceKm !== undefined) {
+      httpParams = httpParams.set('maxDistanceKm', String(params.maxDistanceKm));
+    }
+    if (params?.onlyAvailable) httpParams = httpParams.set('onlyAvailable', 'true');
+    if (params?.onlyVerified) httpParams = httpParams.set('onlyVerified', 'true');
+    if (params?.skill) httpParams = httpParams.set('skill', params.skill);
+    if (params?.serviceArea) httpParams = httpParams.set('serviceArea', params.serviceArea);
+    return this.http.get<any>(`${this.baseUrl}/jobs/${jobId}/dispatch-candidates`, { params: httpParams });
+  }
+
   assignJobPlumber(
     id: string,
     plumberId: string,
     instructions?: string,
     materials?: Array<{ materialId: string; quantity: number }>,
-    agreedAmount?: number
+    agreedAmount?: number,
+    dispatchMode?: 'SMART_DISPATCH' | 'MANUAL',
   ): Observable<any> {
-    return this.http.post(`${this.baseUrl}/jobs/${id}/assign`, { plumberId, instructions, materials, agreedAmount });
+    return this.http.post(`${this.baseUrl}/jobs/${id}/assign`, {
+      plumberId,
+      instructions,
+      materials,
+      agreedAmount,
+      ...(dispatchMode ? { dispatchMode } : {}),
+    });
   }
 
   releasePlumberPayout(jobId: string): Observable<any> {

@@ -50,6 +50,7 @@ export class AdminLayoutComponent implements OnInit {
         { label: 'Quotations', icon: '📑', route: '/quotations' },
         { label: 'Bookings', icon: '📅', route: '/bookings' },
         { label: 'Jobs', icon: '⚡', route: '/jobs' },
+        { label: 'Smart Dispatch', icon: '🎯', route: '/dispatch' },
         { label: 'Location Tracking', icon: '📍', route: '/location-tracking' },
       ],
     },

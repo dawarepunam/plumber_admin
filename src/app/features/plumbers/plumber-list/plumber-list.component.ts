@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { RouterLink, Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
-import { Plumber } from '../../../core/models';
 
 @Component({
   selector: 'app-plumber-list',
@@ -14,39 +13,43 @@ import { Plumber } from '../../../core/models';
 })
 export class PlumberListComponent implements OnInit {
   isLoading = signal(true);
+  loadError = signal<string | null>(null);
 
-  // Search and Filters
+  // Search, Filters, Sorting & Pagination
   searchQuery = signal('');
-  dateFilter = signal('');
   availabilityFilter = signal('ALL');
-  attendanceFilter = signal('ALL');
-  jobStatusFilter = signal('ALL');
+  verificationFilter = signal('ALL');
+  accountStatusFilter = signal('ALL');
+  sortBy = signal('createdAt');
+  sortOrder = signal<'asc' | 'desc'>('desc');
+  currentPage = signal(1);
+  pageSize = signal(10);
+  totalPlumbersCount = signal(0);
+  totalPages = signal(1);
 
-  // Today's Overview (Six Compact Indicators)
+  // Real DB Overview Metrics
   todayOverview = signal({
-    todayPlumbers: 18,
-    available: 7,
-    onJob: 8,
-    offline: 3,
-    jobsCompletedToday: 14,
-    pendingJobs: 5,
+    totalPlumbers: 0,
+    available: 0,
+    onJob: 0,
+    offline: 0,
+    verified: 0,
+    pendingVerification: 0,
+    suspendedOrBlacklisted: 0,
+    totalCompletedJobs: 0,
+    totalActiveJobs: 0,
   });
 
-  // Central Office Reference: Viman Nagar, Pune
+  // Central Hub Reference (read dynamically in Phase 4; defaults for distance display)
   readonly officeLocation = {
     name: 'AquaPro Central Hub, Viman Nagar, Pune',
     latitude: 18.5679,
     longitude: 73.9143,
   };
 
-  // Today's Plumbers (Full-width professional table with real DB & Viman Nagar distance calculations)
   todayPlumbers = signal<any[]>([]);
 
-  // Previous Plumbers (Historical records)
-  previousDateFilter = signal('yesterday');
-  previousPlumbers = signal<any[]>([]);
-
-  // Live Assign Job & Inventory Modal State
+  // Live Assign / Reassign Job & Inventory Modal State
   showAssignModal = signal(false);
   selectedPlumberForAssign = signal<any | null>(null);
   liveJobs = signal<any[]>([]);
@@ -61,204 +64,241 @@ export class PlumberListComponent implements OnInit {
   assignError = signal('');
   private handledAssignQuery = false;
 
-  showRegisterModal = signal(false);
-  newPlumberForm = {
-    fullName: '',
-    phone: '',
-    email: '',
-    skills: 'Pipe Fitting, Drain Clearing',
-    serviceArea: 'Viman Nagar, Pune',
-  };
+  showNewMatForm = signal<boolean>(false);
+  newMatName = '';
+  newMatCategory = 'Shower & Bath';
+  newMatUnit = 'pcs';
+  newMatStock = 25;
+  creatingMat = signal<boolean>(false);
 
   toastMessage = signal<string | null>(null);
 
   constructor(
     private apiService: ApiService,
     private router: Router,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
   ) {}
 
   ngOnInit(): void {
-    this.loadPlumberData();
+    this.loadPlumberData(1);
   }
 
-  loadPlumberData(): void {
+  loadPlumberData(targetPage?: number): void {
+    if (targetPage !== undefined) {
+      this.currentPage.set(Math.max(1, targetPage));
+    }
     this.isLoading.set(true);
+    this.loadError.set(null);
 
-    // Fetch live plumbers from existing backend service
-    this.apiService.getPlumbers({ search: this.searchQuery() }).subscribe({
-      next: (data: Plumber[]) => {
-        // Map data with Viman Nagar office distance calculation & attendance telemetry
-        const mappedToday = (data && data.length ? data : this.getFallbackPlumbers()).map((p: any, idx: number) => {
-          const lat = p.currentLatitude || (18.5679 + (idx % 3 === 0 ? 0.015 : -0.012));
-          const lng = p.currentLongitude || (73.9143 + (idx % 2 === 0 ? 0.018 : -0.015));
-          const distanceKm = this.calculateDistanceKm(
-            this.officeLocation.latitude,
-            this.officeLocation.longitude,
-            lat,
-            lng
-          );
-
-          const realJobs = Array.isArray(p.jobs) ? p.jobs : [];
-          const activeJob = realJobs.find((j: any) =>
-            ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'PAUSED'].includes(j.status)
-          );
-          const lastDoneJob = realJobs.find((j: any) => j.status === 'COMPLETED' || j.status === 'INSPECTED');
-
-          return {
-            id: p.id,
-            name: p.fullName || p.name || 'Rohit Deshmukh',
-            plumberId: p.plumberId || `PLM-2026-${100 + idx}`,
-            phone: p.phone || '+91 98765 43210',
-            avatarUrl: p.avatarUrl || `https://images.unsplash.com/photo-${1500648767791 + idx}?auto=format&fit=crop&q=80&w=150`,
-            loginTime: idx % 2 === 0 ? '08:30 AM' : '09:00 AM',
-            physicalCheckInTime: idx % 2 === 0 ? '08:45 AM (Viman Nagar Hub)' : '09:15 AM (Kalyani Nagar Depot)',
-            lastActive: `${(idx + 1) * 3} mins ago`,
-            currentLocation: p.serviceAreas?.[0] || 'Kalyani Nagar, Pune',
-            distanceFromOffice: `${distanceKm.toFixed(1)} km from Viman Nagar`,
-            availability: p.availability || (activeJob ? 'ON_JOB' : 'AVAILABLE'),
-            currentJob: activeJob
-              ? {
-                  id: activeJob.jobNumber || activeJob.id,
-                  service: `${activeJob.booking?.service?.name || 'Plumbing'} (${activeJob.status})`,
-                }
-              : null,
-            lastCompletedJob: lastDoneJob
-              ? {
-                  id: lastDoneJob.jobNumber || lastDoneJob.id,
-                  service: lastDoneJob.booking?.service?.name || 'Plumbing',
-                }
-              : null,
-          };
-        });
-
-        this.todayPlumbers.set(mappedToday);
-
-        // Compute real overview KPIs from live database plumbers & jobs
-        const availableCount = mappedToday.filter((x: any) => x.availability === 'AVAILABLE').length;
-        const onJobCount = mappedToday.filter((x: any) => x.availability === 'ON_JOB').length;
-        const offlineCount = mappedToday.filter((x: any) => x.availability === 'OFFLINE').length;
-        const completedCount = (data || []).reduce((sum: number, p: any) => {
-          const done = (p.jobs || []).filter((j: any) => j.status === 'COMPLETED' || j.status === 'INSPECTED').length;
-          return sum + done;
-        }, 0);
-        const pendingCount = mappedToday.filter((x: any) => !!x.currentJob).length;
-        this.todayOverview.set({
-          todayPlumbers: mappedToday.length,
-          available: availableCount,
-          onJob: onJobCount,
-          offline: offlineCount,
-          jobsCompletedToday: completedCount,
-          pendingJobs: pendingCount,
-        });
-
-        const assignId = this.route.snapshot.queryParamMap.get('assignPlumberId');
-        if (assignId && !this.handledAssignQuery) {
-          this.handledAssignQuery = true;
-          const target = mappedToday.find((x: any) => x.id === assignId || x.plumberId === assignId);
-          if (target) {
-            setTimeout(() => this.openAssignModal(target, new Event('click')), 150);
+    this.apiService
+      .getPlumbersPaginated({
+        search: this.searchQuery().trim() || undefined,
+        availability: this.availabilityFilter(),
+        verificationStatus: this.verificationFilter(),
+        accountStatus: this.accountStatusFilter(),
+        sortBy: this.sortBy(),
+        sortOrder: this.sortOrder(),
+        page: this.currentPage(),
+        limit: this.pageSize(),
+      })
+      .subscribe({
+        next: (res: any) => {
+          const rows = Array.isArray(res) ? res : res?.items || [];
+          if (!Array.isArray(res) && res) {
+            this.totalPlumbersCount.set(Number(res.total || rows.length));
+            this.totalPages.set(Math.max(1, Number(res.totalPages || 1)));
+            if (res.overview) {
+              this.todayOverview.set(res.overview);
+            }
+          } else {
+            this.totalPlumbersCount.set(rows.length);
+            this.totalPages.set(1);
           }
-          this.router.navigate([], {
-            relativeTo: this.route,
-            queryParams: { assignPlumberId: null },
-            queryParamsHandling: 'merge',
-            replaceUrl: true,
+
+          const mapped = rows.map((p: any) => {
+            const hasCoords =
+              p.currentLatitude !== null &&
+              p.currentLatitude !== undefined &&
+              p.currentLongitude !== null &&
+              p.currentLongitude !== undefined;
+            const distanceKm = hasCoords
+              ? this.calculateDistanceKm(
+                  this.officeLocation.latitude,
+                  this.officeLocation.longitude,
+                  Number(p.currentLatitude),
+                  Number(p.currentLongitude),
+                )
+              : null;
+
+            const realJobs = Array.isArray(p.jobs) ? p.jobs : [];
+            const activeJob =
+              p.activeJob ||
+              realJobs.find((j: any) =>
+                ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'PAUSED', 'WAITING_FOR_MATERIALS'].includes(j.status),
+              );
+            const activeJobsCount = Number(p.activeJobsCount || 0);
+            const hasActiveJob = Boolean(p.hasActiveJob || activeJobsCount > 0 || activeJob);
+            const lastDoneJob = realJobs.find(
+              (j: any) => j.status === 'COMPLETED' || j.status === 'INSPECTED',
+            );
+
+            const att = p.todayAttendance;
+            const checkInDisplay = att?.checkIn
+              ? new Date(att.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : att?.status || 'Not checked in';
+
+            return {
+              id: p.id,
+              name: p.fullName || 'Unnamed Technician',
+              plumberId: p.plumberId || p.id,
+              phone: p.phone || '—',
+              email: p.email || '—',
+              avatarUrl: p.avatarUrl || '',
+              initials: this.getInitials(p.fullName || 'TP'),
+              skills: Array.isArray(p.skills) ? p.skills : [],
+              serviceAreas: Array.isArray(p.serviceAreas) ? p.serviceAreas : [],
+              experienceYears: Number(p.experienceYears || 0),
+              rating: Number(p.rating || 0),
+              availability: p.availability || 'OFFLINE',
+              verificationStatus: p.verificationStatus || 'PENDING',
+              accountStatus: p.accountStatus || (p.isBlacklisted ? 'BLACKLISTED' : p.user?.status || 'ACTIVE'),
+              isBlacklisted: Boolean(p.isBlacklisted),
+              completedJobsCount: Number(p.completedJobsCount || 0),
+              activeJobsCount,
+              hasActiveJob,
+              totalJobsCount: Number(p.totalJobsCount || p._count?.jobs || 0),
+              complaintsCount: Number(p._count?.complaints || 0),
+              checkInDisplay,
+              attendanceStatus: att?.status || null,
+              lastLocationSync: p.locationUpdatedAt
+                ? new Date(p.locationUpdatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+                : 'No GPS ping',
+              currentLocation:
+                Array.isArray(p.serviceAreas) && p.serviceAreas.length > 0
+                  ? p.serviceAreas.join(', ')
+                  : 'No area set',
+              distanceFromOffice:
+                distanceKm !== null ? `${distanceKm.toFixed(1)} km from Hub` : 'GPS unavailable',
+              hasCoordinates: hasCoords,
+              currentJob: activeJob
+                ? {
+                    id: activeJob.jobNumber || activeJob.id,
+                    service: `${activeJob.booking?.service?.name || 'Plumbing'} (${activeJob.status})`,
+                  }
+                : null,
+              lastCompletedJob: lastDoneJob
+                ? {
+                    id: lastDoneJob.jobNumber || lastDoneJob.id,
+                    service: lastDoneJob.booking?.service?.name || 'Plumbing',
+                  }
+                : null,
+            };
           });
-        }
 
-        // Populate Previous Plumbers historical section
-        this.previousPlumbers.set([
-          {
-            plumberId: 'PLM-2026-101',
-            name: 'Rohit Deshmukh',
-            loginTime: '08:15 AM',
-            attendanceTime: '08:30 AM',
-            jobsAssigned: 4,
-            jobsCompleted: 4,
-            lastActive: 'Nov 24, 07:15 PM',
-          },
-          {
-            plumberId: 'PLM-2026-102',
-            name: 'Sandeep Pawar',
-            loginTime: '08:45 AM',
-            attendanceTime: '09:00 AM',
-            jobsAssigned: 5,
-            jobsCompleted: 5,
-            lastActive: 'Nov 24, 06:45 PM',
-          },
-          {
-            plumberId: 'PLM-2026-103',
-            name: 'Amit Shinde',
-            loginTime: '09:00 AM',
-            attendanceTime: '09:10 AM',
-            jobsAssigned: 3,
-            jobsCompleted: 2,
-            lastActive: 'Nov 24, 05:30 PM',
-          },
-          {
-            plumberId: 'PLM-2026-104',
-            name: 'Ganesh Kadam',
-            loginTime: '08:30 AM',
-            attendanceTime: '08:40 AM',
-            jobsAssigned: 4,
-            jobsCompleted: 4,
-            lastActive: 'Nov 24, 07:00 PM',
-          },
-        ]);
+          this.todayPlumbers.set(mapped);
+          this.isLoading.set(false);
 
-        this.isLoading.set(false);
-      },
-      error: () => {
-        this.todayPlumbers.set(this.getFallbackPlumbers());
-        this.isLoading.set(false);
-      },
-    });
+          const assignId = this.route.snapshot.queryParamMap.get('assignPlumberId');
+          if (assignId && !this.handledAssignQuery) {
+            this.handledAssignQuery = true;
+            const target = mapped.find((x: any) => x.id === assignId || x.plumberId === assignId);
+            if (target) {
+              setTimeout(() => this.openAssignModal(target, new Event('click')), 150);
+            }
+            this.router.navigate([], {
+              relativeTo: this.route,
+              queryParams: { assignPlumberId: null },
+              queryParamsHandling: 'merge',
+              replaceUrl: true,
+            });
+          }
+        },
+        error: (err) => {
+          this.todayPlumbers.set([]);
+          this.loadError.set(err?.error?.message || 'Failed to load plumbers from backend.');
+          this.isLoading.set(false);
+        },
+      });
   }
 
-  // Haversine formula to compute distance in km from Viman Nagar Central Office
+  getInitials(name: string): string {
+    return (name || 'TP')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() || '')
+      .join('');
+  }
+
   private calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371; // Earth radius in km
+    const R = 6371;
     const dLat = (lat2 - lat1) * (Math.PI / 180);
     const dLon = (lon2 - lon1) * (Math.PI / 180);
     const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-      Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
+      Math.cos(lat1 * (Math.PI / 180)) *
+        Math.cos(lat2 * (Math.PI / 180)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
-  getFilteredTodayPlumbers(): any[] {
-    return this.todayPlumbers().filter((p) => {
-      const matchSearch =
-        !this.searchQuery() ||
-        p.name.toLowerCase().includes(this.searchQuery().toLowerCase()) ||
-        p.plumberId.toLowerCase().includes(this.searchQuery().toLowerCase()) ||
-        p.phone.includes(this.searchQuery());
+  onFilterChange(): void {
+    this.loadPlumberData(1);
+  }
 
-      const matchAvail =
-        this.availabilityFilter() === 'ALL' || p.availability === this.availabilityFilter();
-
-      const matchJob =
-        this.jobStatusFilter() === 'ALL' ||
-        (this.jobStatusFilter() === 'ON_JOB' && !!p.currentJob) ||
-        (this.jobStatusFilter() === 'AVAILABLE' && !p.currentJob);
-
-      return matchSearch && matchAvail && matchJob;
-    });
+  toggleSortOrder(): void {
+    this.sortOrder.update((o) => (o === 'desc' ? 'asc' : 'desc'));
+    this.loadPlumberData(1);
   }
 
   clearFilters(): void {
     this.searchQuery.set('');
-    this.dateFilter.set('');
     this.availabilityFilter.set('ALL');
-    this.attendanceFilter.set('ALL');
-    this.jobStatusFilter.set('ALL');
+    this.verificationFilter.set('ALL');
+    this.accountStatusFilter.set('ALL');
+    this.sortBy.set('createdAt');
+    this.sortOrder.set('desc');
+    this.loadPlumberData(1);
+  }
+
+  prevPage(): void {
+    if (this.currentPage() > 1) {
+      this.loadPlumberData(this.currentPage() - 1);
+    }
+  }
+
+  nextPage(): void {
+    if (this.currentPage() < this.totalPages()) {
+      this.loadPlumberData(this.currentPage() + 1);
+    }
+  }
+
+  callPlumber(phone: string, event: Event): void {
+    event.stopPropagation();
+    if (phone && phone !== '—') {
+      window.open(`tel:${phone}`, '_self');
+    }
+  }
+
+  whatsappPlumber(phone: string, name: string, event: Event): void {
+    event.stopPropagation();
+    if (!phone || phone === '—') return;
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const msg = encodeURIComponent(`Hello ${name}, dispatch update from AquaPro Admin.`);
+    window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank');
   }
 
   openAssignModal(plumber: any, event: Event): void {
     event.stopPropagation();
+    if (plumber.hasActiveJob || plumber.currentJob) {
+      this.showToast(`${plumber.name} already has an active assigned job (${plumber.currentJob?.id || 'Active'}).`);
+      return;
+    }
+    if (plumber.isBlacklisted || plumber.accountStatus === 'SUSPENDED' || plumber.accountStatus === 'BLOCKED') {
+      this.showToast('Cannot assign jobs to a suspended or blacklisted plumber.');
+      return;
+    }
     this.selectedPlumberForAssign.set(plumber);
     this.selectedJobId.set('');
     this.assignInstructions = '';
@@ -270,12 +310,17 @@ export class PlumberListComponent implements OnInit {
 
     this.apiService.getJobs().subscribe({
       next: (jobs) => {
-        const list = (jobs || []).filter((j: any) => j.status !== 'COMPLETED' && j.status !== 'CANCELLED');
+        const list = (jobs || []).filter(
+          (j: any) => !j.plumberId && !['COMPLETED', 'INSPECTED', 'CANCELLED'].includes(j.status),
+        );
         this.liveJobs.set(list);
         if (list.length > 0) {
           this.selectedJobId.set(list[0].id);
           this.assignInstructions = list[0].booking?.enquiry?.description || '';
-          this.assignAgreedPayout = Math.max(200, Math.round(Number(list[0].booking?.estimatedCost || 1000) * 0.7));
+          this.assignAgreedPayout = Math.max(
+            200,
+            Math.round(Number(list[0].booking?.estimatedCost || 1000) * 0.7),
+          );
         }
       },
     });
@@ -290,13 +335,15 @@ export class PlumberListComponent implements OnInit {
   }
 
   getJobAddress(job: any): string {
-    if (!job?.booking?.customer) return 'Pune';
+    if (!job?.booking?.customer) return 'Address not provided';
     const c = job.booking.customer;
     const addr = Array.isArray(c.addresses) && c.addresses.length > 0 ? c.addresses[0] : null;
     if (addr) {
-      return [addr.addressLine, addr.area || c.area, addr.city || c.city, addr.pinCode].filter(Boolean).join(', ');
+      return [addr.addressLine, addr.area || c.area, addr.city || c.city, addr.pinCode]
+        .filter(Boolean)
+        .join(', ');
     }
-    return `${c.area || 'Pune'}, ${c.city || 'Pune'}`;
+    return [c.area, c.city].filter(Boolean).join(', ') || 'Address not provided';
   }
 
   onJobSelectChange(jobId: string): void {
@@ -304,7 +351,10 @@ export class PlumberListComponent implements OnInit {
     const job = this.liveJobs().find((j) => j.id === jobId);
     if (job) {
       this.assignInstructions = job.plumberNotes || job.booking?.enquiry?.description || '';
-      this.assignAgreedPayout = Math.max(200, Math.round(Number(job.booking?.estimatedCost || 1000) * 0.7));
+      this.assignAgreedPayout = Math.max(
+        200,
+        Math.round(Number(job.booking?.estimatedCost || 1000) * 0.7),
+      );
     }
   }
 
@@ -337,13 +387,6 @@ export class PlumberListComponent implements OnInit {
     this.assignMaterialsList.splice(idx, 1);
   }
 
-  showNewMatForm = signal<boolean>(false);
-  newMatName = '';
-  newMatCategory = 'Shower & Bath';
-  newMatUnit = 'pcs';
-  newMatStock = 25;
-  creatingMat = signal<boolean>(false);
-
   createNewInventoryMaterial(): void {
     const clean = (this.newMatName || '').trim();
     if (!clean) {
@@ -352,29 +395,31 @@ export class PlumberListComponent implements OnInit {
     }
     this.creatingMat.set(true);
     this.assignError.set('');
-    this.apiService.createInventoryMaterial({
-      name: clean,
-      category: this.newMatCategory,
-      unit: this.newMatUnit || 'pcs',
-      physicalStock: Number(this.newMatStock) || 25,
-    }).subscribe({
-      next: (created: any) => {
-        this.creatingMat.set(false);
-        this.inventoryMaterials.update((arr) => [...arr, created]);
-        this.assignMaterialsList.push({
-          materialId: created.id,
-          name: created.name,
-          unit: created.unit || 'pcs',
-          quantity: 1,
-        });
-        this.newMatName = '';
-        this.showNewMatForm.set(false);
-      },
-      error: (err) => {
-        this.creatingMat.set(false);
-        this.assignError.set(err?.error?.message || 'Could not add new material to inventory.');
-      },
-    });
+    this.apiService
+      .createInventoryMaterial({
+        name: clean,
+        category: this.newMatCategory,
+        unit: this.newMatUnit || 'pcs',
+        physicalStock: Number(this.newMatStock) || 25,
+      })
+      .subscribe({
+        next: (created: any) => {
+          this.creatingMat.set(false);
+          this.inventoryMaterials.update((arr) => [...arr, created]);
+          this.assignMaterialsList.push({
+            materialId: created.id,
+            name: created.name,
+            unit: created.unit || 'pcs',
+            quantity: 1,
+          });
+          this.newMatName = '';
+          this.showNewMatForm.set(false);
+        },
+        error: (err) => {
+          this.creatingMat.set(false);
+          this.assignError.set(err?.error?.message || 'Could not add new material to inventory.');
+        },
+      });
   }
 
   closeAssignModal(): void {
@@ -397,7 +442,6 @@ export class PlumberListComponent implements OnInit {
       this.assignError.set('Please select a Customer Work Order.');
       return;
     }
-    // Auto-include currently selected dropdown material if admin forgot to click "+ Add"
     if (this.assignMatId && Number(this.assignMatQty) > 0) {
       this.addAssignMaterial();
       if (this.assignError()) return;
@@ -409,34 +453,26 @@ export class PlumberListComponent implements OnInit {
     }
     this.assigning.set(true);
     this.assignError.set('');
-    const mats = this.assignMaterialsList.map((m) => ({ materialId: m.materialId, quantity: m.quantity }));
-    this.apiService.assignJobPlumber(jobId, plumber.id, this.assignInstructions, mats, payoutNum).subscribe({
-      next: () => {
-        this.assigning.set(false);
-        this.showToast(
-          `✅ Job assigned to ${plumber.name}${mats.length > 0 ? ` & ${mats.length} inventory item(s) deducted from stock!` : '!'}`
-        );
-        this.closeAssignModal();
-        this.loadPlumberData();
-      },
-      error: (err) => {
-        this.assigning.set(false);
-        this.assignError.set(err?.error?.message || 'Failed to assign job or deduct inventory.');
-      },
-    });
-  }
-
-  openRegisterModal(): void {
-    this.showRegisterModal.set(true);
-  }
-
-  closeRegisterModal(): void {
-    this.showRegisterModal.set(false);
-  }
-
-  confirmRegister(): void {
-    this.showToast(`Plumber registration received for ${this.newPlumberForm.fullName}`);
-    this.closeRegisterModal();
+    const mats = this.assignMaterialsList.map((m) => ({
+      materialId: m.materialId,
+      quantity: m.quantity,
+    }));
+    this.apiService
+      .assignJobPlumber(jobId, plumber.id, this.assignInstructions, mats, payoutNum)
+      .subscribe({
+        next: () => {
+          this.assigning.set(false);
+          this.showToast(
+            `Job assigned to ${plumber.name}${mats.length > 0 ? ` (${mats.length} material item(s) issued)` : ''}.`,
+          );
+          this.closeAssignModal();
+          this.loadPlumberData();
+        },
+        error: (err) => {
+          this.assigning.set(false);
+          this.assignError.set(err?.error?.message || 'Failed to assign job.');
+        },
+      });
   }
 
   viewProfile(id: string): void {
@@ -445,51 +481,6 @@ export class PlumberListComponent implements OnInit {
 
   showToast(msg: string): void {
     this.toastMessage.set(msg);
-    setTimeout(() => this.toastMessage.set(null), 3000);
-  }
-
-  private getFallbackPlumbers(): any[] {
-    return [
-      {
-        id: 'plm-1',
-        fullName: 'Rohit Deshmukh',
-        plumberId: 'PLM-2026-101',
-        phone: '+91 98765 43210',
-        availability: 'AVAILABLE',
-        currentLatitude: 18.5580,
-        currentLongitude: 73.9210,
-        serviceAreas: ['Viman Nagar, Pune'],
-      },
-      {
-        id: 'plm-2',
-        fullName: 'Sandeep Pawar',
-        plumberId: 'PLM-2026-102',
-        phone: '+91 98220 11223',
-        availability: 'ON_JOB',
-        currentLatitude: 18.5420,
-        currentLongitude: 73.9010,
-        serviceAreas: ['Kalyani Nagar, Pune'],
-      },
-      {
-        id: 'plm-3',
-        fullName: 'Amit Shinde',
-        plumberId: 'PLM-2026-103',
-        phone: '+91 97654 33445',
-        availability: 'OFFLINE',
-        currentLatitude: 18.5710,
-        currentLongitude: 73.9310,
-        serviceAreas: ['Nagar Road, Pune'],
-      },
-      {
-        id: 'plm-4',
-        fullName: 'Ganesh Kadam',
-        plumberId: 'PLM-2026-104',
-        phone: '+91 99887 55667',
-        availability: 'AVAILABLE',
-        currentLatitude: 18.5630,
-        currentLongitude: 73.9110,
-        serviceAreas: ['Koregaon Park, Pune'],
-      },
-    ];
+    setTimeout(() => this.toastMessage.set(null), 3500);
   }
 }

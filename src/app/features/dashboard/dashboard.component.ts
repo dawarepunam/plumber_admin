@@ -16,13 +16,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   summary = signal<DashboardSummary | null>(null);
   isLoading = signal(true);
   isRefreshing = signal(false);
-  currentDateRange = signal<'today' | '7d' | '30d' | 'month'>('today');
+  currentDateRange = signal<'today' | '7d' | '30d' | 'month' | 'custom'>('today');
   financialFilter = signal<'month' | 'quarter' | 'year'>('month');
 
   // Custom Calendar Date Filter
   showCalendarModal = signal(false);
   customStartDate = signal('');
   customEndDate = signal('');
+  customDateError = signal('');
+  private dashboardRequestId = 0;
 
   // Horizontal Scrolling States for Top Panels
   enquiryScrollPaused = signal(false);
@@ -54,7 +56,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadDashboardData(): void {
+    if (this.currentDateRange() === 'custom' && (!this.customStartDate() || !this.customEndDate())) {
+      this.customDateError.set('Select both a start date and an end date.');
+      return;
+    }
+
+    const requestId = ++this.dashboardRequestId;
     this.isLoading.set(true);
+    this.actionMessage.set(null);
     const params: any = { range: this.currentDateRange() };
     if (this.customStartDate() && this.customEndDate()) {
       params.startDate = this.customStartDate();
@@ -63,6 +72,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.apiService.getDashboardSummary(params).subscribe({
       next: (data: DashboardSummary) => {
+        if (requestId !== this.dashboardRequestId) return;
         this.summary.set(data);
         if (data.liveTracking?.selectedPlumber) {
           this.selectedTrackingPlumber.set(data.liveTracking.selectedPlumber);
@@ -70,9 +80,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.isLoading.set(false);
         this.isRefreshing.set(false);
       },
-      error: () => {
+      error: (error) => {
+        if (requestId !== this.dashboardRequestId) return;
         this.isLoading.set(false);
         this.isRefreshing.set(false);
+        this.actionMessage.set(error?.error?.message || 'Unable to load dashboard data for this reporting period.');
       },
     });
   }
@@ -99,14 +111,25 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return palette[Math.abs(hash) % palette.length];
   }
 
-  setDateRange(range: 'today' | '7d' | '30d' | 'month'): void {
+  setDateRange(range: 'today' | '7d' | '30d' | 'month' | 'custom'): void {
+    if (range === 'custom') {
+      this.openCalendar();
+      return;
+    }
     this.currentDateRange.set(range);
     this.customStartDate.set('');
     this.customEndDate.set('');
+    this.customDateError.set('');
     this.refreshDashboard();
   }
 
+  onReportingPeriodChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as 'today' | '7d' | '30d' | 'month' | 'custom';
+    this.setDateRange(value);
+  }
+
   openCalendar(): void {
+    this.customDateError.set('');
     this.showCalendarModal.set(true);
   }
 
@@ -115,17 +138,62 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   applyCustomDateRange(): void {
-    if (this.customStartDate() && this.customEndDate()) {
-      this.showCalendarModal.set(false);
-      this.refreshDashboard();
+    const start = this.customStartDate();
+    const end = this.customEndDate();
+    if (!start || !end) {
+      this.customDateError.set('Select both a start date and an end date.');
+      return;
     }
+    if (end < start) {
+      this.customDateError.set('End date cannot be earlier than start date.');
+      return;
+    }
+    this.customDateError.set('');
+    this.currentDateRange.set('custom');
+    this.showCalendarModal.set(false);
+    this.refreshDashboard();
+  }
+
+  getSelectedPeriodLabel(): string {
+    return this.summary()?.periodPerformance?.dateRange?.label || 'Loading reporting period…';
+  }
+
+  getSelectedPeriodPresetLabel(): string {
+    const labels: Record<string, string> = {
+      today: 'Today',
+      '7d': 'Last 7 Days',
+      '30d': 'Last 30 Days',
+      month: 'This Month',
+      custom: 'Custom Range',
+    };
+    return labels[this.currentDateRange()] || 'Reporting Period';
+  }
+
+  getActivityPeriodLabel(): string {
+    const label = this.getSelectedPeriodPresetLabel();
+    return label === 'Today' ? "Today's" : label;
+  }
+
+  getTrendMax(points: { value: number }[] | undefined): number {
+    return Math.max(...(points || []).map((point) => Number(point.value) || 0), 0);
+  }
+
+  getTrendBarHeight(value: number, points: { value: number }[] | undefined): number {
+    const max = this.getTrendMax(points);
+    if (!max || !value) return 0;
+    return Math.max(8, Math.round((value / max) * 100));
+  }
+
+  formatTrendValue(value: number, type: 'currency' | 'count'): string {
+    if (type === 'currency') return `₹${Math.round(value).toLocaleString('en-IN')}`;
+    return String(value);
   }
 
   // Horizontal Carousel Controls
   startCarousels(): void {
     this.enquiryTimer = setInterval(() => {
       if (!this.enquiryScrollPaused() && this.summary()) {
-        const total = this.summary()!.todayEnquiries?.length || 0;
+        const total = this.summary()!.periodEnquiries?.length || 0;
         if (total > 2) {
           this.enquiryScrollIndex.update((i) => (i + 1) % (total - 1));
         }
@@ -134,7 +202,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.plumberTimer = setInterval(() => {
       if (!this.plumberScrollPaused() && this.summary()) {
-        const total = this.summary()!.todayPlumberRegistrations?.length || 0;
+        const total = this.summary()!.periodPlumberRegistrations?.length || 0;
         if (total > 2) {
           this.plumberScrollIndex.update((i) => (i + 1) % (total - 1));
         }
@@ -148,7 +216,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   scrollEnquiries(direction: 'next' | 'prev'): void {
-    const total = this.summary()?.todayEnquiries?.length || 0;
+    const total = this.summary()?.periodEnquiries?.length || 0;
     if (total <= 2) return;
     if (direction === 'next') {
       this.enquiryScrollIndex.update((i) => (i >= total - 2 ? 0 : i + 1));
@@ -158,7 +226,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   scrollPlumbers(direction: 'next' | 'prev'): void {
-    const total = this.summary()?.todayPlumberRegistrations?.length || 0;
+    const total = this.summary()?.periodPlumberRegistrations?.length || 0;
     if (total <= 2) return;
     if (direction === 'next') {
       this.plumberScrollIndex.update((i) => (i >= total - 2 ? 0 : i + 1));

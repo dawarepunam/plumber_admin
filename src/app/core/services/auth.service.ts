@@ -1,7 +1,7 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, tap, catchError, map, finalize, shareReplay, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, User } from '../models';
 
@@ -17,6 +17,7 @@ export class AuthService {
   private currentUserSignal = signal<User | null>(this.getStoredUser());
   readonly currentUser = computed(() => this.currentUserSignal());
   readonly isAuthenticated = computed(() => !!this.currentUserSignal());
+  private refreshInFlight$: Observable<string> | null = null;
 
   constructor(
     private http: HttpClient,
@@ -59,6 +60,47 @@ export class AuthService {
 
   getToken(): string | null {
     return localStorage.getItem(this.TOKEN_KEY);
+  }
+
+  getRefreshToken(): string | null {
+    return localStorage.getItem(this.REFRESH_KEY);
+  }
+
+  refreshAccessToken(): Observable<string> {
+    if (this.refreshInFlight$) {
+      return this.refreshInFlight$;
+    }
+    const refreshToken = this.getRefreshToken();
+    if (!refreshToken) {
+      this.logout();
+      return throwError(() => new Error('No refresh token available'));
+    }
+
+    this.refreshInFlight$ = this.http
+      .post<{ accessToken: string; refreshToken?: string }>(`${this.apiUrl}/auth/refresh`, {
+        refreshToken,
+      })
+      .pipe(
+        tap((tokens) => {
+          if (tokens?.accessToken) {
+            localStorage.setItem(this.TOKEN_KEY, tokens.accessToken);
+          }
+          if (tokens?.refreshToken) {
+            localStorage.setItem(this.REFRESH_KEY, tokens.refreshToken);
+          }
+        }),
+        map((tokens) => tokens.accessToken),
+        catchError((err) => {
+          this.logout();
+          return throwError(() => err);
+        }),
+        finalize(() => {
+          this.refreshInFlight$ = null;
+        }),
+        shareReplay(1),
+      );
+
+    return this.refreshInFlight$;
   }
 
   private handleAuthSuccess(response: AuthResponse): void {

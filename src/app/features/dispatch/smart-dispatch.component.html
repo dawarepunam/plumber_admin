@@ -1,0 +1,301 @@
+<div class="dispatch-page">
+  <!-- Header -->
+  <div class="page-header-card">
+    <div>
+      <h2>🎯 Smart Job Dispatch</h2>
+      <p>Match unassigned work orders with nearby, available, skilled plumbers using real PostgreSQL coordinates and live duty status.</p>
+    </div>
+    <div class="header-actions">
+      <a routerLink="/plumbers" class="btn btn-outline">👷 Plumbers Roster</a>
+      <button class="btn btn-primary" (click)="loadQueue(selectedJob()?.id)">🔄 Refresh Queue</button>
+    </div>
+  </div>
+
+  @if (successMessage()) {
+    <div class="banner-success">
+      <span>✅ {{ successMessage() }}</span>
+      <button (click)="successMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <div class="dispatch-grid">
+    <!-- LEFT: UNASSIGNED WORK ORDERS QUEUE -->
+    <div class="queue-panel">
+      <div class="panel-header">
+        <h3>📋 Dispatch Queue ({{ dispatchQueue().length }})</h3>
+        <span class="sub-tag">Priority & Schedule Sorted</span>
+      </div>
+
+      @if (loadingQueue()) {
+        <div class="state-box">
+          <div class="spinner"></div>
+          <span>Loading unassigned work orders...</span>
+        </div>
+      } @else if (queueError()) {
+        <div class="error-box">
+          <span>⚠️ {{ queueError() }}</span>
+          <button (click)="loadQueue()">Retry</button>
+        </div>
+      } @else if (!dispatchQueue().length) {
+        <div class="state-box empty">
+          <strong>All caught up</strong>
+          <p>No unassigned work orders are waiting in the queue right now.</p>
+        </div>
+      } @else {
+        <div class="queue-list">
+          @for (job of dispatchQueue(); track job.id) {
+            <div
+              class="queue-card"
+              [class.selected]="selectedJob()?.id === job.id"
+              (click)="selectJob(job)"
+            >
+              <div class="q-top">
+                <code>{{ job.jobNumber }}</code>
+                <span class="priority-pill" [class]="job.priority?.toLowerCase()">{{ job.priority }}</span>
+              </div>
+              <div class="q-service">{{ job.booking?.service?.name || job.service?.name || 'Plumbing Service' }}</div>
+              <div class="q-cust">👤 {{ job.booking?.customer?.fullName || 'Customer' }} • ₹{{ job.estimatedCost | number:'1.0-0' }}</div>
+              <div class="q-loc">📍 {{ job.jobLocation?.addressLine }}</div>
+              <div class="q-meta">
+                <span>🗓️ {{ job.booking?.scheduledSlot || 'Standard' }}</span>
+                @if (job.jobLocation?.hasCoordinates) {
+                  <span class="gps-ok">📡 Job GPS Ready</span>
+                } @else {
+                  <span class="gps-missing">⚠️ Job GPS Missing</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- RIGHT: CANDIDATE COMPARISON & ADMIN DISPATCH CONFIRMATION -->
+    <div class="candidates-panel">
+      @if (!selectedJob()) {
+        <div class="state-box empty large">
+          <strong>Select a Work Order</strong>
+          <p>Choose an unassigned job from the left queue to search and compare eligible plumbers.</p>
+        </div>
+      } @else {
+        <!-- Selected Job Context -->
+        <div class="job-context-card">
+          <div class="jc-main">
+            <div>
+              <div class="jc-title-row">
+                <h3>{{ selectedJob().jobNumber }} — {{ dispatchData()?.job?.serviceName || 'Plumbing Service' }}</h3>
+                <span class="priority-pill" [class]="selectedJob().priority?.toLowerCase()">{{ selectedJob().priority }}</span>
+              </div>
+              <p class="jc-sub">
+                👤 {{ dispatchData()?.job?.customerName }} (📞 {{ dispatchData()?.job?.customerPhone }})
+                • 🗓️ {{ dispatchData()?.job?.scheduledDate | date:'mediumDate' }} ({{ dispatchData()?.job?.scheduledSlot }})
+              </p>
+              <p class="jc-addr">📍 {{ dispatchData()?.jobLocation?.addressLine }}</p>
+            </div>
+
+            <div class="jc-gps-status">
+              @if (dispatchData()?.jobLocation?.hasCoordinates) {
+                <span class="gps-badge ok">
+                  📡 Customer GPS: {{ dispatchData().jobLocation.latitude | number:'1.4-4' }}, {{ dispatchData().jobLocation.longitude | number:'1.4-4' }}
+                </span>
+              } @else {
+                <span class="gps-badge warn">
+                  ⚠️ Customer GPS Coordinates Unavailable — distance cannot be calculated; using Area & Skill matching.
+                </span>
+              }
+            </div>
+          </div>
+
+          @if (dispatchData()?.summary; as sum) {
+            <div class="summary-chips">
+              <span class="s-chip">Total Fleet: <strong>{{ sum.totalCandidates }}</strong></span>
+              <span class="s-chip eligible">Eligible: <strong>{{ sum.eligibleCount }}</strong></span>
+              <span class="s-chip ok">Live GPS (&le;30m): <strong>{{ sum.withLiveGpsCount }}</strong></span>
+              <span class="s-chip warn">Outdated GPS: <strong>{{ sum.outdatedLocationCount }}</strong></span>
+              <span class="s-chip missing">No GPS: <strong>{{ sum.unavailableLocationCount }}</strong></span>
+            </div>
+          }
+        </div>
+
+        <!-- Candidate Filters -->
+        <div class="filters-bar">
+          <input type="text" [(ngModel)]="searchQuery" (keyup.enter)="loadCandidates()" placeholder="Search name, ID, skill, or area..." />
+          <input type="text" [(ngModel)]="skillFilter" (keyup.enter)="loadCandidates()" placeholder="Skill filter..." style="max-width:140px;" />
+          <input type="text" [(ngModel)]="areaFilter" (keyup.enter)="loadCandidates()" placeholder="Area filter..." style="max-width:140px;" />
+          <input type="number" min="1" [(ngModel)]="maxDistanceKm" (change)="loadCandidates()" placeholder="Max km" style="max-width:95px;" />
+          <label class="chk-lbl"><input type="checkbox" [(ngModel)]="onlyAvailable" (change)="loadCandidates()" /> Eligible Only</label>
+          <label class="chk-lbl"><input type="checkbox" [(ngModel)]="onlyVerified" (change)="loadCandidates()" /> Verified KYC</label>
+          <button class="btn btn-primary btn-sm" (click)="loadCandidates()">Apply</button>
+          <button class="btn btn-outline btn-sm" (click)="resetCandidateFilters()">Reset</button>
+        </div>
+
+        @if (loadingCandidates()) {
+          <div class="state-box">
+            <div class="spinner"></div>
+            <span>Evaluating plumber skills, service areas, GPS freshness, and active jobs...</span>
+          </div>
+        } @else if (candidatesError()) {
+          <div class="error-box">
+            <span>⚠️ {{ candidatesError() }}</span>
+            <button (click)="loadCandidates()">Retry</button>
+          </div>
+        } @else if (!candidates().length) {
+          <div class="state-box empty">
+            <strong>No matching plumbers found</strong>
+            <p>Adjust max distance, skill, or eligibility filters to inspect all fleet technicians.</p>
+          </div>
+        } @else {
+          <!-- Candidates Comparison List -->
+          <div class="candidates-list">
+            @for (c of candidates(); track c.id) {
+              <div
+                class="candidate-card"
+                [class.eligible]="c.isEligible"
+                [class.ineligible]="!c.isEligible"
+                [class.picked]="selectedCandidate()?.id === c.id"
+                (click)="chooseCandidate(c)"
+              >
+                <div class="c-left">
+                  @if (c.avatarUrl) {
+                    <img [src]="c.avatarUrl" [alt]="c.fullName" class="c-avatar" />
+                  } @else {
+                    <div class="c-initials">{{ getInitials(c.fullName) }}</div>
+                  }
+                  <div class="c-info">
+                    <div class="c-name-row">
+                      <strong>{{ c.fullName }}</strong>
+                      <code>{{ c.plumberId }}</code>
+                      <span class="score-pill">Match {{ c.matchScore }}%</span>
+                      <span class="rating-pill">⭐ {{ c.rating | number:'1.1-2' }} ({{ c.experienceYears }}y)</span>
+                    </div>
+
+                    <div class="c-badges">
+                      <span class="avail-pill" [class]="c.availability?.toLowerCase()">● {{ c.availability }}</span>
+                      <span class="kyc-pill" [class]="c.verificationStatus?.toLowerCase()">KYC: {{ c.verificationStatus }}</span>
+                      @if (c.matchedArea) {
+                        <span class="match-pill">📍 Area Match ({{ c.matchedAreas.join(', ') }})</span>
+                      } @else {
+                        <span class="nomatch-pill">Areas: {{ c.serviceAreas.join(', ') || 'None' }}</span>
+                      }
+                    </div>
+
+                    <div class="c-skills">
+                      @if (c.matchedSkills.length) {
+                        @for (ms of c.matchedSkills; track ms) {
+                          <span class="skill-chip matched">✓ {{ ms }}</span>
+                        }
+                      }
+                      @for (sk of c.skills; track sk) {
+                        @if (!c.matchedSkills.includes(sk)) {
+                          <span class="skill-chip">{{ sk }}</span>
+                        }
+                      }
+                      @if (!c.skills.length) {
+                        <small style="color:#64748b;">No skills listed</small>
+                      }
+                    </div>
+
+                    @if (!c.isEligible) {
+                      <div class="ineligible-banner">
+                        ⛔ Blocked: {{ c.ineligibleReasons.join(' • ') }}
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="c-right">
+                  <div class="distance-box">
+                    @if (c.distanceKm !== null) {
+                      <strong>{{ c.distanceKm }} km</strong>
+                      <small>from job site</small>
+                    } @else {
+                      <strong class="na">Distance N/A</strong>
+                      <small>{{ !dispatchData()?.jobLocation?.hasCoordinates ? 'Job GPS missing' : 'Plumber GPS missing' }}</small>
+                    }
+                  </div>
+
+                  <div class="gps-freshness">
+                    @if (c.gpsStatus === 'FRESH') {
+                      <span class="fresh-badge live">🟢 Live GPS ({{ c.locationAgeMinutes }}m ago)</span>
+                    } @else if (c.gpsStatus === 'STALE') {
+                      <span class="fresh-badge stale">🟠 Outdated GPS ({{ c.locationAgeMinutes !== null ? c.locationAgeMinutes + 'm ago' : 'Unknown time' }})</span>
+                    } @else {
+                      <span class="fresh-badge unavail">⚪ Location Unavailable</span>
+                    }
+                  </div>
+
+                  <button
+                    type="button"
+                    class="btn-select"
+                    [disabled]="!c.isEligible"
+                    (click)="$event.stopPropagation(); chooseCandidate(c)"
+                  >
+                    {{ selectedCandidate()?.id === c.id ? '✓ Selected' : (c.isEligible ? 'Select Plumber' : 'Unavailable') }}
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        <!-- Admin Dispatch Confirmation Footer Panel -->
+        @if (selectedCandidate(); as picked) {
+          <div class="confirm-dispatch-panel">
+            <div class="cdp-header">
+              <div>
+                <strong>Ready to Dispatch: {{ selectedJob().jobNumber }} → {{ picked.fullName }} ({{ picked.plumberId }})</strong>
+                <small>
+                  {{ picked.distanceKm !== null ? (picked.distanceKm + ' km • ') : 'Distance unavailable • ' }}
+                  {{ picked.gpsStatus }} GPS • Match Score {{ picked.matchScore }}%
+                </small>
+              </div>
+              <button class="btn-close-sel" (click)="selectedCandidate.set(null)">✕ Clear</button>
+            </div>
+
+            <div class="cdp-fields">
+              <div class="f-col">
+                <label>Agreed Payout (₹)</label>
+                <input type="number" min="1" [(ngModel)]="agreedPayout" />
+              </div>
+              <div class="f-col" style="flex:2;">
+                <label>Dispatch Instructions</label>
+                <input type="text" [(ngModel)]="assignInstructions" placeholder="Work instructions for plumber..." />
+              </div>
+            </div>
+
+            <div class="cdp-materials">
+              <select [(ngModel)]="selectedMatId">
+                <option value="">-- Optional: Issue Inventory Material --</option>
+                @for (m of inventoryMaterials(); track m.id) {
+                  <option [value]="m.id" [disabled]="m.physicalStock <= 0">
+                    {{ m.name }} (Stock: {{ m.physicalStock }} {{ m.unit }})
+                  </option>
+                }
+              </select>
+              <input type="number" min="1" [(ngModel)]="selectedMatQty" style="width:75px;" />
+              <button type="button" class="btn btn-outline btn-sm" (click)="addMaterial()">+ Add Part</button>
+            </div>
+
+            @if (issuedMaterials.length) {
+              <div class="mat-tags">
+                @for (it of issuedMaterials; track it.materialId; let i = $index) {
+                  <span class="mat-tag">📦 {{ it.name }} × {{ it.quantity }} {{ it.unit }} <button (click)="removeMaterial(i)">✕</button></span>
+                }
+              </div>
+            }
+
+            @if (assignError()) {
+              <div class="error-inline">⚠️ {{ assignError() }}</div>
+            }
+
+            <div class="cdp-actions">
+              <button class="btn btn-primary" [disabled]="assigning()" (click)="confirmDispatch()">
+                {{ assigning() ? 'Dispatching...' : 'Confirm Smart Dispatch ✓' }}
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  </div>
+</div>

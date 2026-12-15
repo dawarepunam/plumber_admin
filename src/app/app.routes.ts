@@ -20,6 +20,7 @@ import { EnquiriesManagementComponent } from './features/enquiries/enquiries-man
 import { QuotationsManagementComponent } from './features/quotations/quotations-management.component';
 import { BookingsManagementComponent } from './features/bookings/bookings-management.component';
 import { JobsManagementComponent } from './features/jobs/jobs-management.component';
+import { SmartDispatchComponent } from './features/dispatch/smart-dispatch.component';
 import { ComplaintsManagementComponent } from './features/complaints/complaints-management.component';
 import { WarrantyAmcComponent } from './features/warranty-amc/warranty-amc.component';
 import { InvoicesComponent } from './features/invoices/invoices.component';
@@ -55,6 +56,7 @@ export const routes: Routes = [
       { path: 'quotations', component: QuotationsManagementComponent },
       { path: 'bookings', component: BookingsManagementComponent },
       { path: 'jobs', component: JobsManagementComponent },
+      { path: 'dispatch', component: SmartDispatchComponent },
       { path: 'location-tracking', component: LocationTrackingComponent },
 
       // 3. Inventory & Supply
