@@ -1,6 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ApiService } from '../../core/services/api.service';
 
 @Component({
   selector: 'app-settings',
@@ -51,15 +52,27 @@ import { FormsModule } from '@angular/forms';
     </div>
   `,
 })
-export class SettingsComponent {
+export class SettingsComponent implements OnInit {
   savedMsg = signal('');
-  form = this.load();
+  form = this.loadDefaults();
 
-  load() {
-    try {
-      const raw = localStorage.getItem('aquapro_system_settings');
-      if (raw) return JSON.parse(raw);
-    } catch {}
+  constructor(private api: ApiService) {}
+
+  ngOnInit() {
+    this.api.getSystemSettings().subscribe({
+      next: (rows) => {
+        if (!Array.isArray(rows)) return;
+        for (const r of rows) {
+          if (r.key && r.key in this.form) {
+            (this.form as any)[r.key] = typeof (this.form as any)[r.key] === 'number' ? Number(r.value) : r.value;
+          }
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  loadDefaults() {
     return {
       companyName: 'AquaPro Plumbing Services',
       helpline: '+91 1800-123-4567',
@@ -71,10 +84,15 @@ export class SettingsComponent {
   }
 
   save() {
-    try {
-      localStorage.setItem('aquapro_system_settings', JSON.stringify(this.form));
-    } catch {}
-    this.savedMsg.set('System & Company Settings saved successfully!');
-    setTimeout(() => this.savedMsg.set(''), 3000);
+    this.api.updateSystemSettings(this.form).subscribe({
+      next: () => {
+        this.savedMsg.set('System & Company Settings saved to PostgreSQL!');
+        setTimeout(() => this.savedMsg.set(''), 3000);
+      },
+      error: (err) => {
+        this.savedMsg.set(err?.error?.message || 'Failed to save settings.');
+        setTimeout(() => this.savedMsg.set(''), 4000);
+      },
+    });
   }
 }

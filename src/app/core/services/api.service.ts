@@ -523,6 +523,10 @@ export class ApiService {
     return this.http.get<any[]>(`${this.baseUrl}/operations/settings`);
   }
 
+  updateSystemSettings(payload: Record<string, any>): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/operations/settings`, payload);
+  }
+
   getSystemUsers(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/users`);
   }
