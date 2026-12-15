@@ -1,4 +1,4 @@
-import { Component, signal, OnInit } from '@angular/core';
+import { Component, signal, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
@@ -56,7 +56,7 @@ export class SettingsComponent implements OnInit {
   savedMsg = signal('');
   form = this.loadDefaults();
 
-  constructor(private api: ApiService) {}
+  constructor(private api: ApiService, private cdr: ChangeDetectorRef) {}
 
   ngOnInit() {
     this.api.getSystemSettings().subscribe({
@@ -67,6 +67,7 @@ export class SettingsComponent implements OnInit {
             (this.form as any)[r.key] = typeof (this.form as any)[r.key] === 'number' ? Number(r.value) : r.value;
           }
         }
+        this.cdr.detectChanges();
       },
       error: () => {},
     });
