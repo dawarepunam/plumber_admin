@@ -40,6 +40,19 @@ export class ApiService {
     return this.http.patch(`${this.baseUrl}/dashboard/notifications/mark-all-read`, {});
   }
 
+  getOperationsNotifications(recipient: string = 'ALL'): Observable<{ items: any[]; unreadCount: number }> {
+    const params = new HttpParams().set('recipient', recipient);
+    return this.http.get<{ items: any[]; unreadCount: number }>(`${this.baseUrl}/operations/notifications`, { params });
+  }
+
+  markOperationsNotificationRead(id: string): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/operations/notifications/${id}/read`, {});
+  }
+
+  markAllOperationsNotificationsRead(recipient: string = 'ALL'): Observable<any> {
+    return this.http.patch(`${this.baseUrl}/operations/notifications/read-all`, { recipient });
+  }
+
   // Admin Profile
   getAdminProfile(email?: string): Observable<any> {
     let params = new HttpParams();
@@ -376,8 +389,17 @@ export class ApiService {
     physicalStock?: number;
     purchasePrice?: number;
     sellingPrice?: number;
+    minStockAlert?: number;
+    locationBin?: string;
   }): Observable<Material> {
     return this.http.post<Material>(`${this.baseUrl}/inventory/materials`, data);
+  }
+
+  adjustInventoryStock(
+    materialId: string,
+    data: { type: 'PURCHASE_RECEIPT' | 'ADJUSTMENT' | 'WRITE_OFF'; quantityDelta: number; notes?: string },
+  ): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/inventory/materials/${materialId}/adjust-stock`, data);
   }
 
   // Complaints & Grievances
@@ -481,6 +503,27 @@ export class ApiService {
 
   getSuppliers(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/suppliers`);
+  }
+
+  createSupplier(data: {
+    companyName: string;
+    contactPerson: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    taxNumber?: string;
+    paymentTerms?: string;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/suppliers`, data);
+  }
+
+  createPurchaseOrder(data: {
+    supplierId: string;
+    items: Array<{ materialId: string; quantityOrdered: number; unitPrice: number }>;
+    notes?: string;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/purchase-orders`, data);
   }
 
   getMaterialRequests(): Observable<any[]> {

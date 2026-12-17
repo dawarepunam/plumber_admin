@@ -421,11 +421,26 @@ export class AdminProfileComponent implements OnInit {
   }
 
   saveHubSettings() {
-    try {
-      localStorage.setItem('aquapro_admin_hub', JSON.stringify(this.hubForm));
-    } catch {}
-    this.successMessage.set('Dispatch Hub & Company settings saved!');
-    setTimeout(() => this.successMessage.set(''), 3000);
+    this.isSaving.set(true);
+    this.successMessage.set('');
+    this.errorMessage.set('');
+    const payload = {
+      hubName: this.hubForm.hubName,
+      hubRadiusKm: Number(this.hubForm.returnRadiusKm) || 2.0,
+      helpline: this.hubForm.helpline,
+      gstin: this.hubForm.gstin,
+    };
+    this.apiService.updateSystemSettings(payload).subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.successMessage.set('Dispatch Hub & Company settings saved to PostgreSQL!');
+        setTimeout(() => this.successMessage.set(''), 3000);
+      },
+      error: (err: any) => {
+        this.isSaving.set(false);
+        this.errorMessage.set(err?.error?.message || 'Failed to save Dispatch Hub settings.');
+      },
+    });
   }
 
   constructor(
@@ -435,6 +450,21 @@ export class AdminProfileComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadProfile();
+    this.loadHubSettings();
+  }
+
+  loadHubSettings(): void {
+    this.apiService.getSystemSettings().subscribe({
+      next: (rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        const map = new Map(rows.map((r) => [r.key, r.value]));
+        if (map.has('hubName')) this.hubForm.hubName = map.get('hubName') || this.hubForm.hubName;
+        if (map.has('hubRadiusKm')) this.hubForm.returnRadiusKm = Number(map.get('hubRadiusKm')) || this.hubForm.returnRadiusKm;
+        if (map.has('helpline')) this.hubForm.helpline = map.get('helpline') || this.hubForm.helpline;
+        if (map.has('gstin')) this.hubForm.gstin = map.get('gstin') || this.hubForm.gstin;
+      },
+      error: () => {},
+    });
   }
 
   loadProfile(): void {

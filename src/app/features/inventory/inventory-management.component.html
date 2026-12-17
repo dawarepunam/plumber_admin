@@ -4,49 +4,128 @@
       <h2>Material Inventory & Stock Ledger</h2>
       <p class="subtitle">Physical Stock = Opening + Receipts + Returns - Issues | Available = Physical - Reserved</p>
     </div>
-    <button class="btn btn-primary">+ Add New Material Item</button>
+    <div style="display: flex; gap: 10px;">
+      <button class="btn-sm" (click)="loadMaterials()">🔄 Refresh</button>
+      <button class="btn btn-primary" (click)="openAddModal()">+ Add New Material Item</button>
+    </div>
   </div>
 
+  @if (successMsg()) {
+    <div style="background: #dcfce7; color: #15803d; padding: 12px 16px; border-radius: 10px; font-weight: 700;">
+      ✅ {{ successMsg() }}
+    </div>
+  }
+
+  @if (errorMsg()) {
+    <div style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 12px 16px; border-radius: 10px; font-weight: 600;">
+      ⚠️ {{ errorMsg() }}
+    </div>
+  }
+
   <div class="table-card">
-    <table class="inventory-table">
-      <thead>
-        <tr>
-          <th>Item Code</th>
-          <th>Material Description</th>
-          <th>Category</th>
-          <th>Purchase / Sell</th>
-          <th>Physical Stock</th>
-          <th>Reserved</th>
-          <th>Available Stock</th>
-          <th>Min Alert</th>
-          <th>Bin Location</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (m of materials(); track m.id) {
+    @if (loading()) {
+      <div style="padding: 36px; text-align: center; color: #64748b; font-weight: 600;">
+        Loading inventory materials from PostgreSQL...
+      </div>
+    } @else {
+      <table class="inventory-table">
+        <thead>
           <tr>
-            <td><code>{{ m.itemCode }}</code></td>
-            <td><strong>{{ m.name }}</strong></td>
-            <td>{{ m.category }}</td>
-            <td>&#36;{{ m.purchasePrice }} / &#36;{{ m.sellingPrice }}</td>
-            <td>
-              <span class="badge" [class.danger]="(m.physicalStock ?? 0) <= (m.minStockAlert ?? 0)">
-                {{ m.physicalStock }} {{ m.unit }}
-              </span>
-            </td>
-            <td>{{ m.reservedStock }} {{ m.unit }}</td>
-            <td>
-              <strong class="text-green">{{ m.availableStock }} {{ m.unit }}</strong>
-            </td>
-            <td>{{ m.minStockAlert }} {{ m.unit }}</td>
-            <td>{{ m.locationBin || 'General Rack' }}</td>
-            <td>
-              <button class="btn-sm">Adjust Stock</button>
-            </td>
+            <th>Item Code</th>
+            <th>Material Description</th>
+            <th>Category</th>
+            <th>Purchase / Sell</th>
+            <th>Physical Stock</th>
+            <th>Reserved</th>
+            <th>Available Stock</th>
+            <th>Min Alert</th>
+            <th>Bin Location</th>
+            <th>Action</th>
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (m of materials(); track m.id) {
+            <tr>
+              <td><code>{{ m.itemCode }}</code></td>
+              <td><strong>{{ m.name }}</strong></td>
+              <td>{{ m.category }}</td>
+              <td>₹{{ m.purchasePrice }} / ₹{{ m.sellingPrice }}</td>
+              <td>
+                <span class="badge" [class.danger]="(m.physicalStock ?? 0) <= (m.minStockAlert ?? 0)">
+                  {{ m.physicalStock }} {{ m.unit }}
+                </span>
+              </td>
+              <td>{{ m.reservedStock }} {{ m.unit }}</td>
+              <td>
+                <strong class="text-green">{{ m.availableStock }} {{ m.unit }}</strong>
+              </td>
+              <td>{{ m.minStockAlert }} {{ m.unit }}</td>
+              <td>{{ m.locationBin || 'General Rack' }}</td>
+              <td>
+                <button class="btn-sm" (click)="openAdjustModal(m)">Adjust Stock</button>
+              </td>
+            </tr>
+          }
+          @if (!materials().length) {
+            <tr>
+              <td colspan="10" style="text-align: center; padding: 28px; color: #64748b;">
+                No inventory materials found.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
   </div>
+
+  <!-- Add Material Modal -->
+  @if (showAddModal()) {
+    <div (click)="showAddModal.set(false)" style="position: fixed; inset: 0; background: rgba(15,23,42,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;">
+      <div (click)="$event.stopPropagation()" style="background: #fff; padding: 24px; border-radius: 16px; width: 440px; max-width: 92vw;">
+        <h3 style="margin: 0 0 14px; font-size: 18px;">📦 Add New Material Item</h3>
+        <input [(ngModel)]="newMaterial.name" placeholder="Material Name *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        <input [(ngModel)]="newMaterial.category" placeholder="Category (e.g. Valves & Fittings)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <input [(ngModel)]="newMaterial.unit" placeholder="Unit (pcs, m)" style="padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+          <input [(ngModel)]="newMaterial.physicalStock" type="number" placeholder="Opening Stock" style="padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <input [(ngModel)]="newMaterial.purchasePrice" type="number" placeholder="Purchase Price (₹)" style="padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+          <input [(ngModel)]="newMaterial.sellingPrice" type="number" placeholder="Selling Price (₹)" style="padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+        </div>
+        <input [(ngModel)]="newMaterial.locationBin" placeholder="Bin Location (e.g. Shelf A-1)" style="width: 100%; padding: 9px; margin-bottom: 16px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button (click)="showAddModal.set(false)" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;">Cancel</button>
+          <button (click)="saveNewMaterial()" [disabled]="saving()" style="padding: 8px 16px; border-radius: 8px; border: none; background: #0284c7; color: #fff; font-weight: 700; cursor: pointer;">
+            {{ saving() ? 'Saving...' : 'Save Material' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Adjust Stock Modal -->
+  @if (adjustingMaterial(); as mat) {
+    <div (click)="adjustingMaterial.set(null)" style="position: fixed; inset: 0; background: rgba(15,23,42,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;">
+      <div (click)="$event.stopPropagation()" style="background: #fff; padding: 24px; border-radius: 16px; width: 420px; max-width: 92vw;">
+        <h3 style="margin: 0 0 6px; font-size: 18px;">📊 Adjust Stock</h3>
+        <p style="margin: 0 0 14px; font-size: 13px; color: #64748b;">
+          <strong>{{ mat.name }}</strong> (Current: {{ mat.physicalStock }} {{ mat.unit }}, Reserved: {{ mat.reservedStock }})
+        </p>
+        <select [(ngModel)]="adjustForm.type" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+          <option value="PURCHASE_RECEIPT">Purchase Receipt (+)</option>
+          <option value="ADJUSTMENT">Manual Adjustment (+/-)</option>
+          <option value="WRITE_OFF">Damaged / Write-Off (-)</option>
+        </select>
+        <input [(ngModel)]="adjustForm.quantityDelta" type="number" placeholder="Quantity Delta (e.g. 10 or -2)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        <input [(ngModel)]="adjustForm.notes" placeholder="Reason / Notes" style="width: 100%; padding: 9px; margin-bottom: 16px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button (click)="adjustingMaterial.set(null)" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;">Cancel</button>
+          <button (click)="submitStockAdjustment()" [disabled]="saving()" style="padding: 8px 16px; border-radius: 8px; border: none; background: #0284c7; color: #fff; font-weight: 700; cursor: pointer;">
+            {{ saving() ? 'Updating...' : 'Apply Adjustment' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 </div>

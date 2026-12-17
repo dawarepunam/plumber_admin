@@ -113,8 +113,9 @@ import { ApiService } from '../../core/services/api.service';
             <input [(ngModel)]="newVendor.companyName" placeholder="Company Name *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
             <input [(ngModel)]="newVendor.contactPerson" placeholder="Contact Person *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
             <input [(ngModel)]="newVendor.phone" placeholder="Phone Number *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
-            <input [(ngModel)]="newVendor.email" placeholder="Email" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
-            <input [(ngModel)]="newVendor.city" placeholder="City (e.g. Pune)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <input [(ngModel)]="newVendor.email" placeholder="Email *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <input [(ngModel)]="newVendor.address" placeholder="Address *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <input [(ngModel)]="newVendor.city" placeholder="City *" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
             <input [(ngModel)]="newVendor.taxNumber" placeholder="GSTIN Number" style="width: 100%; padding: 9px; margin-bottom: 16px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
               <button (click)="showVendorModal.set(false)" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;">Cancel</button>
@@ -130,9 +131,14 @@ import { ApiService } from '../../core/services/api.service';
           <div (click)="$event.stopPropagation()" style="background: #fff; padding: 24px; border-radius: 16px; width: 420px; max-width: 92vw;">
             <h3 style="margin: 0 0 6px; font-size: 18px;">📦 Create Purchase Order</h3>
             <p style="margin: 0 0 14px; font-size: 13px; color: #64748b;">Vendor: <strong>{{ sup.companyName }}</strong> ({{ sup.supplierCode }})</p>
-            <input [(ngModel)]="poForm.itemName" placeholder="Material / Item Name (e.g. 1/2 inch Brass Valve)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
-            <input [(ngModel)]="poForm.quantity" type="number" placeholder="Quantity (pcs)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
-            <input [(ngModel)]="poForm.unitPrice" type="number" placeholder="Unit Price (₹)" style="width: 100%; padding: 9px; margin-bottom: 14px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <select [(ngModel)]="poForm.materialId" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
+              <option value="">Select Material *</option>
+              @for (m of materials(); track m.id) {
+                <option [value]="m.id">{{ m.name }} ({{ m.itemCode }})</option>
+              }
+            </select>
+            <input [(ngModel)]="poForm.quantity" type="number" min="1" placeholder="Quantity (pcs)" style="width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <input [(ngModel)]="poForm.unitPrice" type="number" min="0" placeholder="Unit Price (₹)" style="width: 100%; padding: 9px; margin-bottom: 14px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
             <div style="background: #f0fdf4; padding: 10px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; font-weight: 700; color: #15803d;">
               Estimated PO Total: ₹{{ (poForm.quantity || 0) * (poForm.unitPrice || 0) }}
             </div>
@@ -214,24 +220,33 @@ import { ApiService } from '../../core/services/api.service';
 export class SuppliersManagementComponent implements OnInit {
   suppliers = signal<any[]>([]);
   filteredSuppliers = signal<any[]>([]);
+  materials = signal<any[]>([]);
   isLoading = signal(false);
+  saving = signal(false);
+  errorMsg = signal('');
   searchQuery = '';
 
   constructor(private apiService: ApiService) {}
 
   ngOnInit(): void {
     this.loadSuppliers();
+    this.apiService.getInventoryMaterials().subscribe({
+      next: (mats) => this.materials.set(Array.isArray(mats) ? mats : []),
+      error: () => {},
+    });
   }
 
   loadSuppliers(): void {
     this.isLoading.set(true);
+    this.errorMsg.set('');
     this.apiService.getSuppliers().subscribe({
       next: (data) => {
-        this.suppliers.set(data || []);
+        this.suppliers.set(Array.isArray(data) ? data : []);
         this.applyFilter();
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err) => {
+        this.errorMsg.set(err?.error?.message || 'Failed to load suppliers.');
         this.suppliers.set([]);
         this.filteredSuppliers.set([]);
         this.isLoading.set(false);
@@ -254,52 +269,74 @@ export class SuppliersManagementComponent implements OnInit {
 
   showVendorModal = signal(false);
   selectedSupplier = signal<any>(null);
-  newVendor = { companyName: '', contactPerson: '', phone: '', email: '', city: 'Pune', taxNumber: '' };
-  poForm = { itemName: '', quantity: 10, unitPrice: 150 };
+  newVendor = { companyName: '', contactPerson: '', phone: '', email: '', address: '', city: 'Pune', taxNumber: '' };
+  poForm = { materialId: '', quantity: 10, unitPrice: 150 };
 
   openAddModal(): void {
+    this.errorMsg.set('');
     this.showVendorModal.set(true);
   }
 
   saveVendor(): void {
-    if (!this.newVendor.companyName.trim()) return;
-    const created = {
-      id: 'sup-' + Date.now(),
-      supplierCode: 'SUPP-' + Math.floor(400 + Math.random() * 599),
+    if (!this.newVendor.companyName.trim() || !this.newVendor.contactPerson.trim() || !this.newVendor.email.trim() || !this.newVendor.phone.trim() || !this.newVendor.address.trim()) {
+      this.errorMsg.set('Company name, contact person, email, phone, and address are required.');
+      return;
+    }
+    this.saving.set(true);
+    this.errorMsg.set('');
+    this.apiService.createSupplier({
       companyName: this.newVendor.companyName.trim(),
-      contactPerson: this.newVendor.contactPerson.trim() || 'Manager',
-      phone: this.newVendor.phone.trim() || '+91 98000 00000',
-      email: this.newVendor.email.trim() || 'vendor@aquapro.in',
+      contactPerson: this.newVendor.contactPerson.trim(),
+      email: this.newVendor.email.trim(),
+      phone: this.newVendor.phone.trim(),
+      address: this.newVendor.address.trim(),
       city: this.newVendor.city.trim() || 'Pune',
-      address: 'Main Market',
-      taxNumber: this.newVendor.taxNumber.trim() || 'GST Verified',
-      paymentTerms: 'Net 30',
-      purchaseOrders: [],
-    };
-    this.suppliers.update((list) => [created, ...list]);
-    this.applyFilter();
-    this.newVendor = { companyName: '', contactPerson: '', phone: '', email: '', city: 'Pune', taxNumber: '' };
-    this.showVendorModal.set(false);
+      taxNumber: this.newVendor.taxNumber.trim() || undefined,
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.newVendor = { companyName: '', contactPerson: '', phone: '', email: '', address: '', city: 'Pune', taxNumber: '' };
+        this.showVendorModal.set(false);
+        this.loadSuppliers();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.errorMsg.set(err?.error?.message || 'Failed to save supplier.');
+      },
+    });
   }
 
   createPO(sup: any): void {
+    this.errorMsg.set('');
     this.selectedSupplier.set(sup);
   }
 
   submitPO(): void {
     const sup = this.selectedSupplier();
-    if (!sup || !this.poForm.itemName.trim()) return;
-    const po = {
-      id: 'PO-' + Date.now(),
-      itemName: this.poForm.itemName.trim(),
-      quantity: this.poForm.quantity || 1,
-      total: (this.poForm.quantity || 1) * (this.poForm.unitPrice || 0),
-    };
-    this.suppliers.update((list) =>
-      list.map((s) => (s.id === sup.id ? { ...s, purchaseOrders: [...(s.purchaseOrders || []), po] } : s))
-    );
-    this.applyFilter();
-    this.poForm = { itemName: '', quantity: 10, unitPrice: 150 };
-    this.selectedSupplier.set(null);
+    if (!sup || !this.poForm.materialId) {
+      this.errorMsg.set('Please select a material for the Purchase Order.');
+      return;
+    }
+    this.saving.set(true);
+    this.errorMsg.set('');
+    this.apiService.createPurchaseOrder({
+      supplierId: sup.id,
+      items: [{
+        materialId: this.poForm.materialId,
+        quantityOrdered: Math.max(1, Number(this.poForm.quantity) || 1),
+        unitPrice: Math.max(0, Number(this.poForm.unitPrice) || 0),
+      }],
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.poForm = { materialId: '', quantity: 10, unitPrice: 150 };
+        this.selectedSupplier.set(null);
+        this.loadSuppliers();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.errorMsg.set(err?.error?.message || 'Failed to create purchase order.');
+      },
+    });
   }
 }
