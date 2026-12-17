@@ -542,6 +542,18 @@ export class ApiService {
     return this.http.get<any[]>(`${this.baseUrl}/operations/expenses`);
   }
 
+  createExpense(data: { category: string; amount: number; description: string; expenseDate?: string; receiptUrl?: string }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/expenses`, data);
+  }
+
+  updateExpense(id: string, data: { category?: string; amount?: number; description?: string; expenseDate?: string; receiptUrl?: string }): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/operations/expenses/${id}`, data);
+  }
+
+  deleteExpense(id: string): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/operations/expenses/${id}`);
+  }
+
   getInspections(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/inspections`);
   }
@@ -572,6 +584,18 @@ export class ApiService {
 
   getSystemUsers(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/users`);
+  }
+
+  createSystemUser(data: { firstName: string; lastName: string; email: string; phone?: string; password: string; role: string }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/users`, data);
+  }
+
+  updateSystemUserStatus(id: string, status: string): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/operations/users/${id}/status`, { status });
+  }
+
+  updateSystemUserRole(id: string, role: string): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/operations/users/${id}/role`, { role });
   }
 
   getDailyPayouts(): Observable<any[]> {
