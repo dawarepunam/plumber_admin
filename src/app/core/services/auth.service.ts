@@ -27,7 +27,11 @@ export class AuthService {
   updateCurrentUser(patch: Partial<User>): void {
     const cur = this.currentUserSignal();
     if (!cur) return;
-    const updated = { ...cur, ...patch };
+    const updated: User = { ...cur, ...patch };
+    if (patch.name === undefined && (patch.firstName !== undefined || patch.lastName !== undefined)) {
+      const full = `${updated.firstName || ''} ${updated.lastName || ''}`.trim();
+      if (full) updated.name = full;
+    }
     this.currentUserSignal.set(updated);
     try {
       localStorage.setItem(this.USER_KEY, JSON.stringify(updated));

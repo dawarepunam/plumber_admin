@@ -442,6 +442,7 @@ export class AdminProfileComponent implements OnInit {
     this.apiService.getAdminProfile(user?.email).subscribe({
       next: (data: any) => {
         this.profile.set(data);
+        this.authService.updateCurrentUser(data);
         this.editForm = {
           firstName: data.firstName || '',
           lastName: data.lastName || '',
