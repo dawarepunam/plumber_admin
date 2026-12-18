@@ -94,8 +94,11 @@ import { ApiService } from '../../core/services/api.service';
                     <td>{{ sup.city }}, {{ sup.address }}</td>
                     <td><span class="badge-gst">{{ sup.taxNumber || 'GST Verified' }}</span></td>
                     <td><span class="badge-terms">{{ sup.paymentTerms || 'Net 30' }}</span></td>
-                    <td style="text-align: right;">
+                    <td style="text-align: right; display: flex; gap: 6px; justify-content: flex-end;">
                       <button class="action-btn" (click)="createPO(sup)">+ Create PO</button>
+                      @if (getPendingPo(sup); as pendingPo) {
+                        <button class="action-btn" style="color: #15803d; border-color: #86efac; background: #f0fdf4;" (click)="openReceiveModal(pendingPo)">📥 Receive ({{ pendingPo.poNumber }})</button>
+                      }
                     </td>
                   </tr>
                 }
@@ -145,6 +148,29 @@ import { ApiService } from '../../core/services/api.service';
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
               <button (click)="selectedSupplier.set(null)" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;">Cancel</button>
               <button (click)="submitPO()" style="padding: 8px 16px; border-radius: 8px; border: none; background: #16a34a; color: #fff; font-weight: 700; cursor: pointer;">Submit PO</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Receive Goods (GRN) Modal -->
+      @if (receivingPo(); as po) {
+        <div (click)="receivingPo.set(null)" style="position: fixed; inset: 0; background: rgba(15,23,42,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;">
+          <div (click)="$event.stopPropagation()" style="background: #fff; padding: 24px; border-radius: 16px; width: 460px; max-width: 92vw;">
+            <h3 style="margin: 0 0 6px; font-size: 18px;">📥 Receive Goods (GRN)</h3>
+            <p style="margin: 0 0 14px; font-size: 13px; color: #64748b;">PO: <strong>{{ po.poNumber }}</strong> ({{ po.status }})</p>
+            @for (item of receiveItems; track item.materialId) {
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; padding: 8px 10px; background: #f8fafc; border-radius: 8px;">
+                <div style="font-size: 12px; font-weight: 600;">{{ item.name }} (Ordered: {{ item.quantityOrdered }})</div>
+                <input [(ngModel)]="item.quantityReceived" type="number" min="1" [max]="item.quantityOrdered" style="width: 80px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;" />
+              </div>
+            }
+            <input [(ngModel)]="receiveRemarks" placeholder="GRN Remarks (optional)" style="width: 100%; padding: 9px; margin: 10px 0 16px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;" />
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+              <button (click)="receivingPo.set(null)" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;">Cancel</button>
+              <button (click)="submitReceive()" [disabled]="saving()" style="padding: 8px 16px; border-radius: 8px; border: none; background: #0284c7; color: #fff; font-weight: 700; cursor: pointer;">
+                {{ saving() ? 'Receiving...' : 'Confirm GRN' }}
+              </button>
             </div>
           </div>
         </div>
@@ -269,8 +295,51 @@ export class SuppliersManagementComponent implements OnInit {
 
   showVendorModal = signal(false);
   selectedSupplier = signal<any>(null);
+  receivingPo = signal<any>(null);
+  receiveItems: Array<{ materialId: string; name: string; quantityOrdered: number; quantityReceived: number }> = [];
+  receiveRemarks = '';
   newVendor = { companyName: '', contactPerson: '', phone: '', email: '', address: '', city: 'Pune', taxNumber: '' };
   poForm = { materialId: '', quantity: 10, unitPrice: 150 };
+
+  getPendingPo(sup: any): any {
+    return (sup?.purchaseOrders || []).find((p: any) => p.status === 'ORDERED' || p.status === 'PARTIALLY_RECEIVED') || null;
+  }
+
+  openReceiveModal(po: any): void {
+    this.errorMsg.set('');
+    this.receiveItems = (po.items || []).map((i: any) => ({
+      materialId: i.materialId,
+      name: i.material?.name || i.materialId,
+      quantityOrdered: i.quantityOrdered,
+      quantityReceived: i.quantityOrdered,
+    }));
+    this.receiveRemarks = '';
+    this.receivingPo.set(po);
+  }
+
+  submitReceive(): void {
+    const po = this.receivingPo();
+    if (!po || !this.receiveItems.length) return;
+    this.saving.set(true);
+    this.errorMsg.set('');
+    this.apiService.receivePurchaseOrder(po.id, {
+      items: this.receiveItems.map((i) => ({
+        materialId: i.materialId,
+        quantityReceived: Math.max(1, Number(i.quantityReceived) || 1),
+      })),
+      remarks: this.receiveRemarks.trim() || undefined,
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.receivingPo.set(null);
+        this.loadSuppliers();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.errorMsg.set(err?.error?.message || 'Failed to receive goods.');
+      },
+    });
+  }
 
   openAddModal(): void {
     this.errorMsg.set('');

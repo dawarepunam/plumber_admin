@@ -526,6 +526,13 @@ export class ApiService {
     return this.http.post<any>(`${this.baseUrl}/operations/purchase-orders`, data);
   }
 
+  receivePurchaseOrder(
+    poId: string,
+    data: { items: Array<{ materialId: string; quantityReceived: number }>; remarks?: string },
+  ): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/purchase-orders/${poId}/receive`, data);
+  }
+
   getMaterialRequests(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/material-requests`);
   }
@@ -536,6 +543,14 @@ export class ApiService {
 
   getPayments(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/operations/payments`);
+  }
+
+  getRefunds(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/operations/refunds`);
+  }
+
+  createRefund(paymentId: string, data: { amount: number; reason: string }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/operations/payments/${paymentId}/refund`, data);
   }
 
   getExpenses(): Observable<any[]> {
