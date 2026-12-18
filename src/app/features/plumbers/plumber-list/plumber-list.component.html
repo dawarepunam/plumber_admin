@@ -314,12 +314,12 @@
   <!-- MODAL: LIVE ASSIGN JOB + CUSTOMER CONTEXT + INVENTORY STOCK DEDUCTION -->
   @if (showAssignModal()) {
     <div class="modal-backdrop" (click)="closeAssignModal()">
-      <div class="modal-dialog" style="max-width: 580px;" (click)="$event.stopPropagation()">
+      <div class="modal-dialog" style="max-width: 580px; max-height: 90vh; display: flex; flex-direction: column;" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <h3>👷 Assign Customer Job & Inventory</h3>
           <button class="close-btn" (click)="closeAssignModal()">✕</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body" style="overflow-y: auto; flex: 1;">
           <p class="modal-desc">
             Assigning to <strong>{{ selectedPlumberForAssign()?.name }}</strong> ({{ selectedPlumberForAssign()?.plumberId }}) • Areas: {{ selectedPlumberForAssign()?.currentLocation }}
           </p>
