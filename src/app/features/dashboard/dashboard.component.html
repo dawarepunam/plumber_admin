@@ -135,10 +135,10 @@
                   <button class="action-btn" (click)="viewLocationMap(enquiry.latitude, enquiry.longitude, enquiry.locationArea)" title="View on Maps">
                     📍 Map
                   </button>
-                  <button class="action-btn" (click)="createQuotation(enquiry)" title="Create Quotation">
-                    📑 Quote
-                  </button>
                   @if (enquiry.status === 'NEW' || enquiry.status === 'CONTACTED') {
+                    <button class="action-btn" (click)="createQuotation(enquiry)" title="Create Quotation">
+                      📑 Quote
+                    </button>
                     <button class="action-btn btn-highlight" (click)="convertEnquiry(enquiry.id, enquiry.enquiryNumber)" title="Convert into Confirmed Booking">
                     ⚡ Convert
                     </button>
@@ -191,7 +191,7 @@
             [style.transform]="'translateX(-' + (plumberScrollIndex() * 50) + '%)'"
           >
             @for (plumber of summary()?.periodPlumberRegistrations; track plumber.id) {
-              <div class="plumber-card">
+              <div class="plumber-card" [style.opacity]="plumber.hasActiveJob ? '0.72' : '1'" [style.background]="plumber.hasActiveJob ? '#f8fafc' : ''">
                 <div class="card-top-row">
                   <div class="plumber-info-left">
                     <img
@@ -204,10 +204,26 @@
                       <code class="plumber-id">{{ plumber.plumberId }}</code>
                     </div>
                   </div>
-                  <span class="status-badge" [class.verified]="plumber.verificationStatus === 'VERIFIED'">
-                    {{ plumber.verificationStatus }}
+                  <span
+                    class="status-badge"
+                    [style.background]="plumber.hasActiveJob ? '#fef3c7' : '#dcfce7'"
+                    [style.color]="plumber.hasActiveJob ? '#92400e' : '#166534'"
+                  >
+                    {{
+                      plumber.activeJobStatus === 'ASSIGNED' ? 'Already Assigned' :
+                      plumber.activeJobStatus === 'EN_ROUTE' ? 'On the Way' :
+                      plumber.activeJobStatus === 'ARRIVED' ? 'Arrived' :
+                      plumber.activeJobStatus === 'IN_PROGRESS' ? 'Job In Progress' :
+                      'Available'
+                    }}
                   </span>
                 </div>
+
+                @if (plumber.hasActiveJob) {
+                  <div style="margin: 6px 0 8px; padding: 6px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; font-size: 11px; font-weight: 700; color: #92400e;">
+                    🔧 Active Job: {{ plumber.activeJobNumber }} ({{ plumber.activeJobStatus }})
+                  </div>
+                }
 
                 <div class="plumber-details-grid">
                   <div class="detail-row">
@@ -239,9 +255,15 @@
                   <button class="action-btn" (click)="requestPlumberDocs(plumber.id, plumber.name)" title="Request KYC Documents">
                     📑 Docs
                   </button>
-                  <button class="action-btn btn-highlight" (click)="goToAssignPlumber(plumber.id)" title="Assign Customer Job & Inventory">
-                    ⚡ Assign Job
-                  </button>
+                  @if (plumber.hasActiveJob) {
+                    <button class="action-btn" disabled style="opacity: 0.6; cursor: not-allowed; background: #e2e8f0; color: #475569;" title="Already has an active assigned job">
+                      ✓ Assigned
+                    </button>
+                  } @else {
+                    <button class="action-btn btn-highlight" (click)="goToAssignPlumber(plumber.id)" title="Assign Customer Job & Inventory">
+                      ⚡ Assign Job
+                    </button>
+                  }
                   <button class="action-btn btn-approve" (click)="approvePlumber(plumber.id, plumber.name)" title="Approve Registration">
                     ✓ Approve
                   </button>
